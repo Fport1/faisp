@@ -1,7 +1,8 @@
 // Pruebas rápidas de faisp sobre una instancia aislada (puerto propio, datos temporales, sin claves: modo demo).
-// Uso:  node scripts/smoke.mjs [escenario]     escenarios: agentes (por defecto), chat, reparto, registro, modelos, proveedores, todo
+// Uso:  node scripts/smoke.mjs [escenario]     escenarios: agentes (por defecto), chat, reparto, registro, gemini, modelos, proveedores, todo
 // Cada resultado sale con el prefijo [smoke]; el proceso termina con código 1 si algo falla.
 import { spawn } from 'node:child_process';
+import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -162,6 +163,46 @@ async function registro() {
 }
 
 // Los proveedores principales no se pueden quitar (ni por la API ni con una configuración vieja) y hay cierre de sesión
+// Gemini imitado (como responde de verdad, visto el 23-12-2026): llamadas sin «index», cierre «stop», uso acumulado
+// en cada trozo y firma obligatoria. El agente tiene que usar las herramientas y acabar; si no hay nada, entra el respaldo.
+async function gemini() {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'faisp-smoke-'));
+  const proj = path.join(d, 'proyecto'); fs.mkdirSync(proj); fs.writeFileSync(path.join(proj, 'a.txt'), 'AAA'); fs.writeFileSync(path.join(proj, 'b.txt'), 'BBB');
+  const seen = []; let modo = 'normal';
+  const srv = http.createServer((req, res) => { let b = ''; req.on('data', (x) => (b += x)).on('end', () => {
+    const q = b ? JSON.parse(b) : {}; seen.push(q);
+    const send = (...evs) => { res.writeHead(200, { 'Content-Type': 'text/event-stream' }); for (const e of evs) res.write('data: ' + JSON.stringify({ model: q.model, ...e }) + '\n\n'); res.end('data: [DONE]\n\n'); };
+    const ev = (delta, finish_reason, out) => ({ choices: [{ index: 0, delta, finish_reason }], usage: { prompt_tokens: 100, completion_tokens: out } });
+    const tc = (id, file, sig) => ({ id, type: 'function', function: { name: 'read_file', arguments: JSON.stringify({ path: file }) }, ...(sig ? { extra_content: { google: { thought_signature: sig } } } : {}) });
+    if (q.model === 'respaldo') return send(ev({ content: 'Respondo yo.' }, 'stop', 3));
+    if (modo === 'vacio') return send(ev({ role: 'assistant' }, 'stop', 0));
+    const as = (q.messages || []).filter((m) => m.tool_calls);
+    if (modo === 'bucle' || !as.length) return send(ev({ tool_calls: [tc('c1' + as.length, 'a.txt', 'FIRMA')] }, null, 10), ev({ tool_calls: [tc('c2' + as.length, 'b.txt')] }, null, 20), ev({ role: 'assistant' }, 'stop', 20));
+    if (as[0].tool_calls[0].extra_content?.google?.thought_signature !== 'FIRMA') { res.writeHead(400); return res.end('missing a thought_signature'); }
+    send(ev({ content: 'Leídos ' }, null, 5), ev({ content: 'los dos.' }, 'stop', 9));
+  }); });
+  await new Promise((r) => srv.listen(PORT + 100, '127.0.0.1', r));
+  let f = await instance(PORT, d); f.stop(); await sleep(400);
+  const cp = path.join(d, 'config.json'); demoConfig(cp);
+  const c = JSON.parse(fs.readFileSync(cp, 'utf8'));
+  Object.assign(c.providers.gemini, { baseUrl: 'http://127.0.0.1:' + (PORT + 100), apiKey: 'prueba' });
+  Object.assign(c.agents.find((a) => a.id === 'modelos'), { model: 'gemini:gemini-helium', fallbacks: ['gemini:respaldo'], mcp: [] });
+  fs.writeFileSync(cp, JSON.stringify(c));
+  f = await instance(PORT, d);
+  const p = await f.api('POST', '/api/projects', { name: 'gem', path: proj });
+  const pide = async () => { const ch = await f.api('POST', '/api/chats', { projectId: p.id }); const evs = await f.sse('/api/chats/' + ch.id + '/send', { text: 'Lee a.txt y b.txt', agentId: 'modelos', attachments: [], mode: '', effort: '' }); return evs.find((e) => e.ev === 'done')?.data?.message?.steps?.[0] || {}; };
+  let s = await pide();
+  check(s.tools?.length === 2 && s.tools.map((t) => t.result).join().includes('AAA') && s.tools[1].result.includes('BBB'), 'Gemini: ejecuta las dos herramientas pedidas a la vez');
+  check(s.text === 'Leídos los dos.' && !s.incomplete, 'Gemini: recibe su firma y termina: ' + s.text);
+  check(s.usage?.input === 200 && s.usage?.output === 29, 'Gemini: tokens sin inflar: ' + s.usage?.input + ' / ' + s.usage?.output);
+  modo = 'vacio'; s = await pide();
+  check(s.text === 'Respondo yo.' && s.model === 'respaldo', 'una respuesta vacía pasa al modelo de respaldo');
+  modo = 'bucle'; s = await pide();
+  check(/rondas de herramientas/.test(s.incomplete || ''), 'al llegar al máximo de rondas lo dice: ' + s.incomplete);
+  f.stop(); srv.closeAllConnections(); srv.close(); await sleep(300);
+  fs.rmSync(d, { recursive: true, force: true });
+}
+
 // Últimos modelos: valores de fábrica y migración v6 sin pisar lo elegido por el usuario
 async function modelos() {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'faisp-smoke-'));
@@ -236,6 +277,7 @@ try {
   if (scenario === 'chat' || scenario === 'todo') await chat();
   if (scenario === 'reparto' || scenario === 'todo') await reparto();
   if (scenario === 'registro' || scenario === 'todo') await registro();
+  if (scenario === 'gemini' || scenario === 'todo') await gemini();
   if (scenario === 'modelos' || scenario === 'todo') await modelos();
   if (scenario === 'proveedores' || scenario === 'todo') await proveedores();
 } catch (e) { bad('excepción: ' + e.message); }

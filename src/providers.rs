@@ -640,17 +640,23 @@ async fn openai(http: &reqwest::Client, pid: &str, p: &Provider, model: &str, re
         let res = match res {
             Ok(r) => r,
             // Algunos modelos no soportan herramientas: reintenta sin ellas.
-            Err(e) if !tools.is_empty() && e.to_string().contains("HTTP 4") => {
+            // Solo al empezar: a mitad de trabajo, quitarlas dejaría al agente sin manos y sin avisar.
+            Err(e) if !tools.is_empty() && round == 0 && ["HTTP 400", "HTTP 404", "HTTP 422"].iter().any(|c| e.to_string().contains(c)) => {
                 tools.clear();
                 continue;
+            }
+            // Ya hizo parte del trabajo: se conserva y se ofrece «Continuar»
+            Err(e) if !result.tool_log.is_empty() => {
+                result.incomplete = Some(format!("{}: {e}", p.label));
+                break;
             }
             Err(e) => anyhow::bail!("{}: {e}", p.label),
         };
 
         let mut text = String::new();
         let mut finish = String::new();
-        let mut calls: Vec<(String, String, String)> = Vec::new(); // id, nombre, args
-        let mut usage_seen = false;
+        let mut calls: Vec<StreamCall> = Vec::new();
+        let mut usage: Option<TokenUsage> = None;
         let needs_sep = !result.text.is_empty();
         let mut first = true;
         for_each_sse(res, |ev| {
@@ -668,19 +674,7 @@ async fn openai(http: &reqwest::Client, pid: &str, p: &Provider, model: &str, re
                 }
                 if let Some(tcs) = ch["delta"]["tool_calls"].as_array() {
                     for tc in tcs {
-                        let i = tc["index"].as_u64().unwrap_or(0) as usize;
-                        while calls.len() <= i {
-                            calls.push(Default::default());
-                        }
-                        if let Some(id) = tc["id"].as_str() {
-                            calls[i].0 = id.to_string();
-                        }
-                        if let Some(n) = tc["function"]["name"].as_str() {
-                            calls[i].1.push_str(n);
-                        }
-                        if let Some(a) = tc["function"]["arguments"].as_str() {
-                            calls[i].2.push_str(a);
-                        }
+                        add_call_delta(&mut calls, tc);
                     }
                 }
                 if let Some(f) = ch["finish_reason"].as_str() {
@@ -688,12 +682,15 @@ async fn openai(http: &reqwest::Client, pid: &str, p: &Provider, model: &str, re
                 }
             }
             if ev["usage"].is_object() {
-                usage_seen = true;
+                // Gemini manda el total acumulado en cada trozo: vale el último, no la suma
                 // prompt_tokens ya incluye los de caché: se separan para no contarlos dos veces en el coste
                 let cached = ev["usage"]["prompt_tokens_details"]["cached_tokens"].as_u64().unwrap_or(0);
-                result.usage.input += ev["usage"]["prompt_tokens"].as_u64().unwrap_or(0).saturating_sub(cached);
-                result.usage.output += ev["usage"]["completion_tokens"].as_u64().unwrap_or(0);
-                result.usage.cache_read += cached;
+                usage = Some(TokenUsage {
+                    input: ev["usage"]["prompt_tokens"].as_u64().unwrap_or(0).saturating_sub(cached),
+                    output: ev["usage"]["completion_tokens"].as_u64().unwrap_or(0),
+                    cache_read: cached,
+                    ..Default::default()
+                });
             }
             if let Some(m) = ev["model"].as_str() {
                 result.model = m.to_string();
@@ -701,22 +698,27 @@ async fn openai(http: &reqwest::Client, pid: &str, p: &Provider, model: &str, re
             Ok(())
         })
         .await?;
-        if !usage_seen {
+        if let Some(u) = usage {
+            result.usage.input += u.input;
+            result.usage.output += u.output;
+            result.usage.cache_read += u.cache_read;
+        } else {
             result.usage.input += estimate_tokens(&serde_json::to_string(&msgs).unwrap_or_default()) as u64;
             result.usage.output += estimate_tokens(&text) as u64;
         }
         result.text.push_str(&text);
 
-        if !calls.is_empty() && (finish == "tool_calls" || finish.is_empty()) && round < req.max_rounds {
+        // Gemini termina con «stop» aunque pida herramientas: manda que haya llamadas, no el motivo de cierre
+        if !calls.is_empty() && finish != "length" && round < req.max_rounds {
             let parsed: Vec<(String, String, Value, bool)> = calls
                 .iter()
-                .map(|(id, n, a)| match serde_json::from_str::<Value>(if a.trim().is_empty() { "{}" } else { a }) {
-                    Ok(v) if v.is_object() => (id.clone(), n.clone(), v, true),
-                    _ => (id.clone(), n.clone(), json!({}), false),
+                .map(|c| match serde_json::from_str::<Value>(if c.args.trim().is_empty() { "{}" } else { &c.args }) {
+                    Ok(v) if v.is_object() => (c.id.clone(), c.name.clone(), v, true),
+                    _ => (c.id.clone(), c.name.clone(), json!({}), false),
                 })
                 .collect();
             msgs.push(json!({"role":"assistant","content": if text.is_empty() { Value::Null } else { json!(text) },
-                "tool_calls": calls.iter().map(|(id, n, a)| json!({"id": id, "type":"function","function":{"name": n, "arguments": a}})).collect::<Vec<_>>()}));
+                "tool_calls": calls.iter().map(StreamCall::to_json).collect::<Vec<_>>()}));
             for (id, r, _) in run_tools(parsed, &exec, sink, &mut result.tool_log).await {
                 let r = if r.starts_with(crate::context::IMAGE_MARK) { "Este modelo no puede ver imágenes con read_file: usa analizar_medio_gemini con la misma ruta.".to_string() } else { r };
                 msgs.push(json!({"role":"tool","tool_call_id": id, "content": r}));
@@ -728,10 +730,60 @@ async fn openai(http: &reqwest::Client, pid: &str, p: &Provider, model: &str, re
             let n = "\n\n> ⚠️ Respuesta cortada por límite de tokens.";
             sink.text(n);
             result.text.push_str(n);
+        } else if !calls.is_empty() {
+            result.incomplete = Some(format!("llegó al máximo de {} rondas de herramientas", req.max_rounds));
+        } else if result.text.trim().is_empty() {
+            if result.tool_log.is_empty() {
+                // Nada de nada: es un fallo, no una respuesta. Así entra el siguiente modelo de la cadena.
+                anyhow::bail!("{}: {model} devolvió una respuesta vacía", p.label);
+            }
+            result.incomplete = Some("el modelo dejó de responder sin explicar qué hizo".into());
         }
         break;
     }
     Ok(result)
+}
+
+/// Llamada a herramienta reconstruida del streaming. `extra` lleva la firma de razonamiento de Gemini
+/// (extra_content.google.thought_signature): si no se le devuelve intacta, rechaza la siguiente petición.
+#[derive(Clone, Default)]
+struct StreamCall {
+    id: String,
+    name: String,
+    args: String,
+    extra: Value,
+}
+
+impl StreamCall {
+    fn to_json(&self) -> Value {
+        let mut v = json!({"id": self.id, "type": "function", "function": {"name": self.name, "arguments": self.args}});
+        if !self.extra.is_null() {
+            v["extra_content"] = self.extra.clone();
+        }
+        v
+    }
+}
+
+fn add_call_delta(calls: &mut Vec<StreamCall>, tc: &Value) {
+    let id = tc["id"].as_str().unwrap_or("");
+    let i = match tc["index"].as_u64() {
+        Some(i) => i as usize,
+        // Gemini no numera las llamadas: un id nuevo es otra llamada; sin id, sigue la última
+        None if id.is_empty() => calls.len().saturating_sub(1),
+        None => calls.iter().position(|c| c.id == id).unwrap_or(calls.len()),
+    };
+    while calls.len() <= i {
+        calls.push(Default::default());
+    }
+    let c = &mut calls[i];
+    if !id.is_empty() {
+        c.id = id.to_string();
+    }
+    c.name.push_str(tc["function"]["name"].as_str().unwrap_or(""));
+    c.args.push_str(tc["function"]["arguments"].as_str().unwrap_or(""));
+    if tc["extra_content"].is_object() {
+        c.extra = tc["extra_content"].clone();
+    }
 }
 
 // ---------------- Claude Code (suscripción de Claude del usuario) ----------------
