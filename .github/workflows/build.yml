@@ -4,6 +4,12 @@ name: Compilar macOS y Linux
 # Windows se compila en el PC (toolchain GNU con windres); aquí van macOS y Linux.
 on:
   workflow_dispatch:
+    inputs:
+      mac:
+        description: Máquina para macOS (si no hay Mac ARM libres, usar la Intel)
+        type: choice
+        options: [macos-latest, macos-15-intel]
+        default: macos-latest
   push:
     tags: ['v*']
 
@@ -12,8 +18,8 @@ permissions:
 
 jobs:
   macos:
-    # Un solo runner ARM compila las dos arquitecturas y lipo las junta: la app funciona en Intel y en Apple Silicon
-    runs-on: macos-latest
+    # Un solo runner compila las dos arquitecturas y lipo las junta: la app funciona en Intel y en Apple Silicon
+    runs-on: ${{ inputs.mac || 'macos-latest' }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
