@@ -81,13 +81,16 @@ function brandTile(id, label = '', size = 38) {
 
 // ---------- Catálogo de modelos (desplegable) ----------
 const MODEL_CATALOG = {
-  anthropic: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-2'],
-  claude: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-2'],
-  gemini: ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite'],
-  groq: ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'llama-3.3-70b-versatile'],
+  anthropic: ['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5', 'claude-fable-5-2'],
+  claude: ['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5', 'claude-fable-5-2'],
+  gemini: ['gemini-helium', 'gemini-4-carbon', 'gemini-4-neon', 'gemini-3.8-flash', 'gemini-3.5-flash-lite'],
+  groq: ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b'],
   xai: ['grok-4.7', 'grok-4.3'],
-  cerebras: ['gpt-oss-120b', 'qwen-3.8-27b'],
-  cloudflare: ['@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/openai/gpt-oss-120b'],
+  cerebras: ['gpt-oss-120b', 'qwen-3.8-27b', 'inkling-2-small'],
+  openai: ['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6-luna'],
+  mistral: ['mistral-large-latest', 'mistral-medium-latest', 'mistral-small-latest', 'codestral-latest'],
+  openrouter: ['z-ai/glm-5.3:free', 'prime-intellect/intellect-4:free', 'nvidia/nemotron-3.5-super-vl:free', 'deepseek/deepseek-v4.1-flash-1214', 'qwen/qwen4-max', 'openai/gpt-6.2-sol'],
+  cloudflare: ['@cf/openai/gpt-oss-120b', '@cf/google/gemma-4-26b-a4b-it', '@cf/qwen/qwen3.8-27b'],
   chatgpt: [''],
 };
 const prettyModel = m => {
@@ -95,7 +98,9 @@ const prettyModel = m => {
   if (c) return 'Claude ' + c[1][0].toUpperCase() + c[1].slice(1) + ' ' + c[2] + '.' + c[3];
   if (m === '') return 'Modelo por defecto';
   if (m.startsWith('@cf/')) return m.split('/').pop();
-  return m.replace(/^gemini-/, 'Gemini ').replace(/^grok-/, 'Grok ');
+  if (m === 'gemini-4-carbon' || m === 'gemini-4-neon') return 'Gemini 4 ' + (m.endsWith('carbon') ? 'Carbon' : 'Neon') + ' (de pago)';
+  if (/^(gemini|grok|gpt-\d)/.test(m)) return m.replace(/^gpt-/, 'GPT ').split('-').map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
+  return m;
 };
 function modelPickerHtml(id, value, extraClass = '') {
   const provs = S.st.config.providers || {};
@@ -114,7 +119,7 @@ function wireModelPicker(sel) {
   let prev = sel.value;
   sel.addEventListener('change', async () => {
     if (sel.value !== '__custom') { prev = sel.value; return; }
-    const v = (await askText('Modelo como proveedor:modelo (p. ej. openrouter:deepseek/deepseek-chat, ollama:qwen2.5-coder):', prev) || '').trim();
+    const v = (await askText('Modelo como proveedor:modelo (p. ej. openrouter:deepseek/deepseek-v4.1-flash-1214, ollama:qwen2.5-coder):', prev) || '').trim();
     if (!v) { sel.value = prev; return; }
     sel.insertAdjacentHTML('afterbegin', `<option value="${esc(v)}">${esc(v)}</option>`);
     sel.value = v; prev = v;
@@ -152,7 +157,7 @@ const AGENT_ICONS = ['play', 'compass', 'code', 'cube', 'feather', 'map', 'globe
 const ico = (name, size = 16, sw = 1.75) => `<svg class="i" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ICONS.sparkle}</svg>`;
 const agentIcon = (a, size = 16) => a && ICONS[a.icon] ? `<span style="color:${esc(a.color || 'currentColor')};display:inline-flex">${ico(a.icon, size)}</span>` : esc(a?.icon || '');
 
-const MODEL_SUGGESTIONS = ['anthropic:claude-opus-5-5', 'anthropic:claude-sonnet-5-5', 'anthropic:claude-haiku-5-5', 'anthropic:claude-fable-5-2', 'openrouter:google/gemini-2.5-pro', 'openrouter:openai/gpt-5', 'openrouter:deepseek/deepseek-chat', 'openrouter:anthropic/claude-sonnet-5-5', 'ollama:qwen2.5-coder', 'litellm:mi-modelo'];
+const MODEL_SUGGESTIONS = ['anthropic:claude-opus-5-6', 'anthropic:claude-sonnet-5-6', 'anthropic:claude-haiku-5-5', 'anthropic:claude-fable-5-2', 'gemini:gemini-helium', 'xai:grok-4.7', 'openai:gpt-6.3-astra', 'openrouter:openai/gpt-6.2-sol', 'openrouter:deepseek/deepseek-v4.1-flash-1214', 'openrouter:anthropic/claude-sonnet-5.6', 'ollama:qwen2.5-coder', 'litellm:mi-modelo'];
 
 const S = {
   st: null, view: 'chat', projectId: store.get('projectId', null), chatId: null, chat: null,
@@ -1887,7 +1892,7 @@ async function viewAgents(v) {
 
 function editAgent(id) {
   const cfgAgents = S.st.config.agents;
-  const a = id ? (cfgAgents.find(x => x.id === id) || agentById(id)) : { id: '', name: '', icon: 'sparkle', color: '#d97757', model: 'anthropic:claude-sonnet-5-5', effort: 'medium', description: '', keywords: [], system: '', tools: true };
+  const a = id ? (cfgAgents.find(x => x.id === id) || agentById(id)) : { id: '', name: '', icon: 'sparkle', color: '#d97757', model: 'anthropic:claude-sonnet-5-6', effort: 'medium', description: '', keywords: [], system: '', tools: true };
   const fromPlugin = !!a.plugin;
   modal(id ? 'Editar agente' : 'Nuevo agente', `<div class="form">
     ${fromPlugin ? '<div class="muted">Este agente viene de un plugin; edítalo en su plugin.json.</div>' : ''}
@@ -2370,8 +2375,8 @@ function fmtRateReset(r) {
 
 function setModels(body, cfg, save) {
   const ready = S.st.providerReady;
-  const d = cfg.defaults || { model: 'anthropic:claude-opus-5-5', effort: 'medium', mode: 'auto' };
-  body.innerHTML = `<section class="block"><h2>Modelo por defecto</h2><p>Lo usan todos los agentes salvo que les pongas otro en Agentes. Por defecto: Claude Opus 5.5 con esfuerzo medio.</p>
+  const d = cfg.defaults || { model: 'anthropic:claude-opus-5-6', effort: 'medium', mode: 'auto' };
+  body.innerHTML = `<section class="block"><h2>Modelo por defecto</h2><p>Lo usan todos los agentes salvo que les pongas otro en Agentes. Por defecto: Claude Opus 5.6 con esfuerzo medio.</p>
       <div class="form three"><label>Modelo${modelPickerHtml('dm', d.model)}</label>
       <label>Esfuerzo<select class="in" id="de">${EFFORT_LEVELS.map(([k, l]) => `<option value="${k}" ${d.effort === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       <label>Modo de permisos inicial<select class="in" id="dmo">${MODES.map(m => `<option value="${m.id}" ${d.mode === m.id ? 'selected' : ''}>${m.label}</option>`).join('')}</select></label></div>

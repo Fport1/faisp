@@ -18,13 +18,13 @@
   };
   const A = (id, name, icon, color, model, description, keywords, extra = {}) => ({ id, name, icon, color, model, effort: '', description, keywords, system: '', builtin: true, tools: true, fallbacks: [], ...extra });
   const AGENTS = [
-    A('orquestador', 'Orquestador', 'compass', '#d97757', 'anthropic:claude-opus-5-5', 'Planifica y reparte el trabajo.', [], { preferFree: true, fallbacks: ['gemini:gemini-3.8-flash'] }),
-    A('codigo', 'Programador', 'code', '#6a9bcc', 'anthropic:claude-opus-5-5', 'Código, depuración, datos.', ['código', 'codigo', 'java', 'rust', 'bug', 'error', 'función', 'funcion', 'registra', 'registrar', 'implementa', 'api', 'script'], { fallbacks: ['anthropic:claude-sonnet-5-5', 'groq:openai/gpt-oss-120b'] }),
-    A('modelos', 'Modelador 3D', 'cube', '#9b87f5', 'anthropic:claude-opus-5-5', 'Modelos Blockbench/JSON, geometría, animaciones.', ['modelo', '3d', 'blockbench', 'cubo', 'animación', 'animacion', 'uv'], { fallbacks: ['gemini:gemini-3.8-flash', 'anthropic:claude-opus-5-5'] }),
-    A('narrativa', 'Narrativa', 'feather', '#c2a14d', 'anthropic:claude-opus-5-5', 'Lore, diálogos, textos, descripciones.', ['lore', 'historia', 'texto', 'descripción', 'descripcion', 'diálogo', 'dialogo', 'nombre', 'lang', 'misión', 'mision'], { fallbacks: ['gemini:gemini-3.8-flash'] }),
-    A('contenido', 'Diseño de contenido', 'map', '#5fa37a', 'anthropic:claude-opus-5-5', 'Biomas, ítems, balance, progresión.', ['bioma', 'item', 'ítem', 'bloque', 'balance', 'jefe', 'boss', 'dimensión', 'dimension', 'diseña', 'disena'], { fallbacks: ['gemini:gemini-4-hydrogen'] }),
-    A('investigador', 'Investigador', 'globe', '#3d8fb0', 'anthropic:claude-opus-5-5', 'Busca información actual en internet.', ['busca', 'buscar', 'investiga', 'internet', 'web', 'noticias', 'versión', 'version', 'compara', 'precio'], { webSearch: true, tools: false, fallbacks: ['anthropic:claude-sonnet-5-5'] }),
-    A('revisor', 'Revisor', 'check', '#8a8a8a', 'anthropic:claude-opus-5-5', 'Revisa coherencia y resume.', ['revisa', 'revisar', 'resume', 'resumen'], { preferFree: true }),
+    A('orquestador', 'Orquestador', 'compass', '#d97757', 'anthropic:claude-opus-5-6', 'Planifica y reparte el trabajo.', [], { preferFree: true, fallbacks: ['gemini:gemini-helium'] }),
+    A('codigo', 'Programador', 'code', '#6a9bcc', 'anthropic:claude-opus-5-6', 'Código, depuración, datos.', ['código', 'codigo', 'java', 'rust', 'bug', 'error', 'función', 'funcion', 'registra', 'registrar', 'implementa', 'api', 'script'], { fallbacks: ['anthropic:claude-sonnet-5-6', 'groq:openai/gpt-oss-120b'] }),
+    A('modelos', 'Modelador 3D', 'cube', '#9b87f5', 'anthropic:claude-opus-5-6', 'Modelos Blockbench/JSON, geometría, animaciones.', ['modelo', '3d', 'blockbench', 'cubo', 'animación', 'animacion', 'uv'], { fallbacks: ['gemini:gemini-helium', 'anthropic:claude-opus-5-6'] }),
+    A('narrativa', 'Narrativa', 'feather', '#c2a14d', 'anthropic:claude-opus-5-6', 'Lore, diálogos, textos, descripciones.', ['lore', 'historia', 'texto', 'descripción', 'descripcion', 'diálogo', 'dialogo', 'nombre', 'lang', 'misión', 'mision'], { fallbacks: ['gemini:gemini-helium'] }),
+    A('contenido', 'Diseño de contenido', 'map', '#5fa37a', 'anthropic:claude-opus-5-6', 'Biomas, ítems, balance, progresión.', ['bioma', 'item', 'ítem', 'bloque', 'balance', 'jefe', 'boss', 'dimensión', 'dimension', 'diseña', 'disena'], { fallbacks: ['gemini:gemini-helium'] }),
+    A('investigador', 'Investigador', 'globe', '#3d8fb0', 'anthropic:claude-opus-5-6', 'Busca información actual en internet.', ['busca', 'buscar', 'investiga', 'internet', 'web', 'noticias', 'versión', 'version', 'compara', 'precio'], { webSearch: true, tools: false, fallbacks: ['anthropic:claude-sonnet-5-6'] }),
+    A('revisor', 'Revisor', 'check', '#8a8a8a', 'anthropic:claude-opus-5-6', 'Revisa coherencia y resume.', ['revisa', 'revisar', 'resume', 'resumen'], { preferFree: true }),
   ];
 
   const CANNED = {
@@ -38,7 +38,7 @@
 
   const load = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
   const db = load() || {
-    config: { version: 2, providers: PROVIDERS, agents: AGENTS, routing: { planner: 'llm', summarizer: 'heuristic', defaultAgent: 'codigo', economy: false, useSubscription: false }, defaults: { model: 'anthropic:claude-opus-5-5', effort: 'medium', mode: 'auto' }, profile: { name: '', language: 'es', instructions: '' }, mcpServers: {}, skillDirs: [], budget: { historyTurns: 6, blackboardItems: 12, maxFileChars: 24000, maxFilesPerStep: 5, compressAt: 9000, monthlyUsdLimit: 0, maxToolRounds: 12 }, pricing: { 'claude-opus-5-5': [4, 20, 0.2], 'claude-sonnet-5-5': [2, 10, 0.1], 'claude-haiku-5-5': [0.1, 0.5, 0.01] }, license: { plan: 'free', key: '', email: '' } },
+    config: { version: 2, providers: PROVIDERS, agents: AGENTS, routing: { planner: 'llm', summarizer: 'heuristic', defaultAgent: 'codigo', economy: false, useSubscription: false }, defaults: { model: 'anthropic:claude-opus-5-6', effort: 'medium', mode: 'auto' }, profile: { name: '', language: 'es', instructions: '' }, mcpServers: {}, skillDirs: [], budget: { historyTurns: 6, blackboardItems: 12, maxFileChars: 24000, maxFilesPerStep: 5, compressAt: 9000, monthlyUsdLimit: 0, maxToolRounds: 12 }, pricing: { 'claude-opus-5-6': [4, 20, 0.2], 'claude-sonnet-5-6': [2, 10, 0.1], 'claude-haiku-5-5': [0.1, 0.5, 0.01] }, license: { plan: 'free', key: '', email: '' } },
     projects: [
       { id: 'p_demo', name: 'Mod navideño', path: '', brief: 'Mod de Minecraft navideño: ítems, bloques, modelos 3D, biomas y lore propios. (Proyecto de ejemplo de la demo.)', conventions: '', summary: '', allowWrites: false, color: '#6a9bcc', createdAt: now() },
       { id: 'p_gen', name: 'General', path: '', brief: 'Preguntas sueltas.', conventions: '', summary: '', allowWrites: false, color: '#8a8a8a', createdAt: now() },

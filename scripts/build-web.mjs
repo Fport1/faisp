@@ -50,7 +50,7 @@ for (const f of ['faisp-macos.zip', 'faisp-linux-x64.tar.gz']) {
 // version.json: la app lo consulta para avisar de actualizaciones (y comprobar la huella del paquete)
 {
   const version = /^version\s*=\s*"([^"]+)"/m.exec(fs.readFileSync(path.join(root, 'Cargo.toml'), 'utf8'))[1];
-  let notes = ''; try { notes = execFileSync('git', ['log', '-1', '--format=%s'], { cwd: root }).toString().trim(); } catch {}
+  let notes = ''; try { notes = execFileSync('git', ['log', '-1', '--grep=^faisp [0-9]', '--format=%s'], { cwd: root }).toString().trim(); } catch {}
   const info = f => { const p = path.join(out, 'descargar', f); if (!fs.existsSync(p)) return null; const b = fs.readFileSync(p); return { url: 'https://faisp.vercel.app/descargar/' + f, size: b.length, sha256: createHash('sha256').update(b).digest('hex') }; };
   const files = { windows: info('faisp-windows.zip'), macos: info('faisp-macos.zip'), linux: info('faisp-linux-x64.tar.gz') };
   const w = files.windows || {};
