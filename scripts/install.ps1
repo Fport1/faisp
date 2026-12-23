@@ -18,7 +18,12 @@ if ($Uninstall) {
   return
 }
 
-$exe = Join-Path $root 'target\release\faisp.exe'
+# Carpeta de compilación: CARGO_TARGET_DIR, «target-dir» de ~/.cargo/config.toml o target\ del proyecto
+$target = Join-Path $root 'target'
+$cargoCfg = Join-Path $env:USERPROFILE '.cargo\config.toml'
+if ($env:CARGO_TARGET_DIR) { $target = $env:CARGO_TARGET_DIR }
+elseif ((Test-Path -LiteralPath $cargoCfg) -and ((Get-Content -LiteralPath $cargoCfg -Raw) -match '(?m)^\s*target-dir\s*=\s*["''](.+?)["'']')) { $target = $Matches[1] }
+$exe = Join-Path $target 'release\faisp.exe'
 if (-not (Test-Path -LiteralPath $exe)) { throw "No existe $exe. Compila antes: cargo build --release" }
 
 # Cierra una instancia abierta para poder sobrescribir el ejecutable

@@ -92,7 +92,7 @@ pub async fn analyze(http: &reqwest::Client, key: &str, model: &str, path: &Path
     };
     let body = json!({"contents": [{"role": "user", "parts": [media_part, {"text": question}]}]});
     // Si Gemini está saturado (503) o limita (429), reintenta y prueba otros modelos
-    let models = [model, "gemini-3.5-flash", "gemini-flash-latest", "gemini-3.5-flash-lite"];
+    let models = [model, "gemini-3.8-flash", "gemini-3.5-flash-lite"];
     let mut status = reqwest::StatusCode::SERVICE_UNAVAILABLE;
     let mut v = Value::Null;
     'outer: for m in models {

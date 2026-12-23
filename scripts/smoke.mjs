@@ -1,15 +1,17 @@
 // Pruebas rápidas de faisp sobre una instancia aislada (puerto propio, datos temporales, sin claves: modo demo).
-// Uso:  node scripts/smoke.mjs [escenario]     escenarios: agentes (por defecto), chat, todo
+// Uso:  node scripts/smoke.mjs [escenario]     escenarios: agentes (por defecto), chat, reparto, registro, modelos, proveedores, todo
 // Cada resultado sale con el prefijo [smoke]; el proceso termina con código 1 si algo falla.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { targetDir } from './target-dir.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const exe = path.join(root, 'target', 'debug', process.platform === 'win32' ? 'faisp.exe' : 'faisp');
+const exe = path.join(targetDir(root), 'debug', process.platform === 'win32' ? 'faisp.exe' : 'faisp');
 const scenario = process.argv[2] || 'agentes';
+const PORT = Number(process.env.SMOKE_PORT) || 4399; // otro puerto por escenario permite lanzarlos a la vez
 let fails = 0;
 const ok = (m) => console.log('[smoke] ok    ' + m);
 const bad = (m) => { fails++; console.log('[smoke] FALLO ' + m); };
@@ -35,7 +37,7 @@ function demoConfig(cfgPath) {
 async function agentes() {
   // 1) Valores de fábrica en una instalación nueva
   const d1 = fs.mkdtempSync(path.join(os.tmpdir(), 'faisp-smoke-'));
-  let f = await instance(4399, d1);
+  let f = await instance(PORT, d1);
   const st = await f.api('GET', '/api/state');
   const code = st.agents.find((a) => a.id === 'codigo');
   check(code && ['probar', 'en el juego', 'runclient', 'capturas'].every((k) => code.keywords.includes(k)), 'Código trae las palabras de pruebas de fábrica');
@@ -66,7 +68,7 @@ async function agentes() {
   if (ol) { ol.keywords.push('lanzar', 'partida', 'en el juego'); ol.system = 'Eres la IA del Modpack Launcher.'; ol.description = 'Trabaja con las instancias del Modpack Launcher: crashes, mods, packs, configs, mundos, registro del juego y pruebas en vivo.'; }
   fs.writeFileSync(cfgPath, JSON.stringify(old, null, 1));
   demoConfig(cfgPath);
-  f = await instance(4399, d1);
+  f = await instance(PORT, d1);
   const st2 = await f.api('GET', '/api/state');
   const c2 = st2.agents.find((a) => a.id === 'codigo');
   check(c2.keywords.includes('en el juego') && c2.mcp.includes('gemini-media') && /PROBAR UN MOD/.test(c2.system) && /PRUEBA/.test(c2.description), 'migración v5: Código actualizado');
@@ -87,9 +89,9 @@ async function agentes() {
 
 async function chat() {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'faisp-smoke-'));
-  let f = await instance(4399, d); f.stop(); await sleep(400);
+  let f = await instance(PORT, d); f.stop(); await sleep(400);
   demoConfig(path.join(d, 'config.json'));
-  f = await instance(4399, d);
+  f = await instance(PORT, d);
   const p = await f.api('POST', '/api/projects', { name: 'demo', path: '' });
   const c = await f.api('POST', '/api/chats', { projectId: p.id });
   const evs = await f.sse(`/api/chats/${c.id}/send`, { text: 'Hola', agentId: 'auto', attachments: [], mode: '', effort: '' });
@@ -103,9 +105,9 @@ async function chat() {
 // Varios agentes: cada uno recibe SU parte y sabe qué hacen los demás (no la petición entera a todos)
 async function reparto() {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'faisp-smoke-'));
-  let f = await instance(4399, d); f.stop(); await sleep(400);
+  let f = await instance(PORT, d); f.stop(); await sleep(400);
   demoConfig(path.join(d, 'config.json'));
-  f = await instance(4399, d);
+  f = await instance(PORT, d);
   const p = await f.api('POST', '/api/projects', { name: 'mod', path: '' });
   const c = await f.api('POST', '/api/chats', { projectId: p.id });
   const evs = await f.sse(`/api/chats/${c.id}/send`, { text: 'Haz el modelo 3D de un trineo en blockbench y escribe el lore de su historia', agentId: 'auto', attachments: [], mode: '', effort: '' });
@@ -124,9 +126,9 @@ async function reparto() {
 // y el historial antiguo (sin ese dato) se reconstruye al arrancar a partir de los pasos guardados en los chats.
 async function registro() {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'faisp-smoke-'));
-  let f = await instance(4399, d); f.stop(); await sleep(400);
+  let f = await instance(PORT, d); f.stop(); await sleep(400);
   demoConfig(path.join(d, 'config.json'));
-  f = await instance(4399, d);
+  f = await instance(PORT, d);
   const p = await f.api('POST', '/api/projects', { name: 'mod', path: '' });
   const c = await f.api('POST', '/api/chats', { projectId: p.id });
   await f.sse(`/api/chats/${c.id}/send`, { text: 'Escribe el lore de una pistola de hielo', agentId: 'auto', attachments: [], mode: '', effort: '' });
@@ -148,7 +150,7 @@ async function registro() {
   ] });
   db.events.unshift({ id: 'ev_old', ts: '2026-11-01T10:05:00Z', projectId: p.id, chatId: 'c_old', agentId: 'modelos', agentName: 'Modelador 3D', task, summary: 'Hecha.', how: '', compressed: true });
   fs.writeFileSync(dbPath, JSON.stringify(db));
-  f = await instance(4399, d);
+  f = await instance(PORT, d);
   bb = await f.api('GET', `/api/projects/${p.id}/blackboard`);
   const old = bb.events.find((e) => e.id === 'ev_old');
   console.log('[smoke] cómo reconstruido: ' + old?.how);
@@ -160,11 +162,45 @@ async function registro() {
 }
 
 // Los proveedores principales no se pueden quitar (ni por la API ni con una configuración vieja) y hay cierre de sesión
+// Últimos modelos: valores de fábrica y migración v6 sin pisar lo elegido por el usuario
+async function modelos() {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'faisp-smoke-'));
+  let f = await instance(PORT, d);
+  const viejos = /claude-(opus|sonnet)-5-5|gemini-4-hydrogen|llama-3\.3/;
+  let st = await f.api('GET', '/api/state');
+  const refs = (s) => s.agents.flatMap((a) => [a.model, ...(a.fallbacks || [])]);
+  check(!refs(st).some((m) => viejos.test(m)) && refs(st).includes('anthropic:claude-opus-5-6'), 'de fábrica, ningún agente usa modelos superados');
+  check(st.config.defaults.model === 'anthropic:claude-opus-5-6', 'modelo por defecto: ' + st.config.defaults.model);
+  check(st.config.pricing['claude-opus-5-6']?.[1] === 20 && st.config.pricing['claude-sonnet-5-6']?.[1] === 10, 'hay precio para Opus y Sonnet 5.6');
+  f.stop(); await sleep(500);
+  const cp = path.join(d, 'config.json'); demoConfig(cp);
+  const c = JSON.parse(fs.readFileSync(cp, 'utf8'));
+  c.version = 5; c.defaults.model = 'anthropic:claude-opus-5-5';
+  c.pricing = { 'claude-opus-5-5': [4, 20, 0.2], 'claude-haiku-5-5': [9, 9, 9] };
+  const set = (id, model, fallbacks) => Object.assign(c.agents.find((a) => a.id === id), { model, fallbacks });
+  set('modelos', 'gemini:gemini-4-hydrogen', ['anthropic:claude-opus-5-5', 'gemini:gemini-3.8-flash']);
+  set('revisor', 'anthropic:claude-haiku-5-5', ['gemini:gemini-3.8-flash', 'cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast']);
+  set('narrativa', 'openrouter:mi/modelo', ['groq:llama-3.3-70b-versatile', 'groq:openai/gpt-oss-120b']);
+  c.agents.push({ ...c.agents.find((a) => a.id === 'codigo'), id: 'mio', name: 'Mío', builtin: false, model: 'gemini:gemini-3.8-flash', fallbacks: ['claude:claude-sonnet-5-5'] });
+  fs.writeFileSync(cp, JSON.stringify(c));
+  f = await instance(PORT, d);
+  st = await f.api('GET', '/api/state');
+  const es = (id, ...want) => { const a = st.agents.find((x) => x.id === id); const got = [a.model, ...a.fallbacks]; check(JSON.stringify(got) === JSON.stringify(want), 'migración v6 de ' + id + ': ' + got.join(' → ')); };
+  es('modelos', 'gemini:gemini-helium', 'anthropic:claude-opus-5-6', 'gemini:gemini-3.8-flash');
+  es('revisor', 'anthropic:claude-haiku-5-5', 'gemini:gemini-helium', 'cloudflare:@cf/openai/gpt-oss-120b');
+  es('narrativa', 'openrouter:mi/modelo', 'groq:openai/gpt-oss-120b');
+  es('mio', 'gemini:gemini-3.8-flash', 'claude:claude-sonnet-5-6');
+  check(st.config.defaults.model === 'anthropic:claude-opus-5-6' && st.config.version === 6, 'migración v6: modelo por defecto y versión');
+  check(st.config.pricing['claude-haiku-5-5'][0] === 9 && st.config.pricing['claude-opus-5-6'][0] === 4, 'migración v6: añade precios sin pisar los del usuario');
+  f.stop(); await sleep(300);
+  fs.rmSync(d, { recursive: true, force: true });
+}
+
 async function proveedores() {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'faisp-smoke-'));
-  let f = await instance(4399, d); f.stop(); await sleep(400);
+  let f = await instance(PORT, d); f.stop(); await sleep(400);
   demoConfig(path.join(d, 'config.json'));
-  f = await instance(4399, d);
+  f = await instance(PORT, d);
   const st = await f.api('GET', '/api/state');
   const builtin = st.builtinProviders || [];
   check(['claude', 'chatgpt', 'anthropic', 'gemini'].every((id) => builtin.includes(id)), `el estado dice cuáles son principales: ${builtin.join(', ')}`);
@@ -183,11 +219,11 @@ async function proveedores() {
   // Configuración vieja a la que le falta uno: vuelve al arrancar
   const cp = path.join(d, 'config.json'); const c = JSON.parse(fs.readFileSync(cp, 'utf8'));
   delete c.providers.groq; fs.writeFileSync(cp, JSON.stringify(c));
-  f = await instance(4399, d);
+  f = await instance(PORT, d);
   check(!!(await f.api('GET', '/api/state')).config.providers.groq, 'al arrancar, un principal que faltaba vuelve');
   // Solo GET: un POST cerraría de verdad la sesión de Claude Code / Codex de este PC. 405 = la ruta existe.
   for (const r of ['/api/account/logout', '/api/cli/codex/logout']) {
-    const res = await fetch('http://127.0.0.1:4399' + r);
+    const res = await fetch('http://127.0.0.1:' + PORT + r);
     check(res.status === 405, `existe ${r} (GET responde ${res.status})`);
   }
   f.stop(); await sleep(300);
@@ -200,6 +236,7 @@ try {
   if (scenario === 'chat' || scenario === 'todo') await chat();
   if (scenario === 'reparto' || scenario === 'todo') await reparto();
   if (scenario === 'registro' || scenario === 'todo') await registro();
+  if (scenario === 'modelos' || scenario === 'todo') await modelos();
   if (scenario === 'proveedores' || scenario === 'todo') await proveedores();
 } catch (e) { bad('excepción: ' + e.message); }
 console.log(`[smoke] ${fails ? fails + ' fallo(s)' : 'todo bien'}`);

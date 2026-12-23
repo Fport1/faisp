@@ -1,6 +1,6 @@
 //! Proveedores de modelos con streaming y bucle de herramientas.
 //! - anthropic: Messages API por HTTP (no hay SDK oficial de Anthropic para Rust). Caché de prompt
-//!   sobre la parte estable, `effort`, y fallback del servidor ante rechazos en Opus/Sonnet 5.5.
+//!   sobre la parte estable, `effort`, y fallback del servidor ante rechazos (Fable, Opus y Sonnet).
 //! - openai: cualquier endpoint /chat/completions (OpenRouter, LiteLLM, Ollama, OpenAI, o los que añadas).
 //! - demo: simula la respuesta cuando falta la clave, para probar sin gastar.
 use crate::context::estimate_tokens;
@@ -107,6 +107,10 @@ pub struct LlmRequest {
 /// ¿Es gratis este modelo? (proveedor marcado como gratuito/local, o modelo ":free" de OpenRouter)
 pub fn is_free(cfg: &Config, model_ref: &str) -> bool {
     let (pid, model) = parse_model_ref(model_ref);
+    // Gemini es gratis salvo estos dos, que Google solo ofrece de pago
+    if pid == "gemini" && ["gemini-4-carbon", "gemini-4-neon"].contains(&model.as_str()) {
+        return false;
+    }
     model.ends_with(":free") || cfg.providers.get(&pid).map(|p| p.free).unwrap_or(false)
 }
 
@@ -217,7 +221,7 @@ pub async fn list_models(http: &reqwest::Client, cfg: &Config, id: &str) -> anyh
         return Ok(vec![]);
     }
     if p.kind == "claude-code" {
-        return Ok(["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2"].iter().map(|s| s.to_string()).collect());
+        return Ok(["claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5", "claude-fable-5-2"].iter().map(|s| s.to_string()).collect());
     }
     let key = api_key(id, p).unwrap_or_default();
     let v: Value = if p.kind == "anthropic" {
@@ -410,7 +414,7 @@ async fn anthropic(http: &reqwest::Client, pid: &str, p: &Provider, model: &str,
     if req.web_search {
         tools.push(json!({"type": "web_search_20260209", "name": "web_search", "max_uses": 5}));
     }
-    let fallback = model == "claude-opus-5-5" || model == "claude-sonnet-5-5";
+    let fallback = ["claude-opus-5-6", "claude-sonnet-5-6", "claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5"].contains(&model);
 
     let mut msgs: Vec<Value> = req.messages.iter().map(|(r, c)| json!({"role": r, "content": c})).collect();
     let mut result = LlmResult { provider: pid.into(), model: model.into(), ..Default::default() };
@@ -611,11 +615,16 @@ async fn openai(http: &reqwest::Client, pid: &str, p: &Provider, model: &str, re
     let mut round = 0;
     while round <= req.max_rounds {
         let mut body = json!({"model": model, "messages": msgs, "stream": true, "stream_options": {"include_usage": true}});
+        let is_openai = p.base_url.contains("api.openai.com");
         if req.max_tokens > 0 {
-            body["max_tokens"] = json!(req.max_tokens);
+            // OpenAI sustituyó max_tokens por max_completion_tokens en sus modelos de razonamiento
+            body[if is_openai { "max_completion_tokens" } else { "max_tokens" }] = json!(req.max_tokens);
         }
         if !tools.is_empty() {
             body["tools"] = json!(tools);
+            if is_openai && model == "gpt-6-luna" {
+                body["reasoning_effort"] = json!("none"); // Luna solo admite herramientas aquí sin razonamiento
+            }
         }
         let res = send_with_retry(pid, || {
             let mut rb = http.post(&url).header("content-type", "application/json");
@@ -680,9 +689,11 @@ async fn openai(http: &reqwest::Client, pid: &str, p: &Provider, model: &str, re
             }
             if ev["usage"].is_object() {
                 usage_seen = true;
-                result.usage.input += ev["usage"]["prompt_tokens"].as_u64().unwrap_or(0);
+                // prompt_tokens ya incluye los de caché: se separan para no contarlos dos veces en el coste
+                let cached = ev["usage"]["prompt_tokens_details"]["cached_tokens"].as_u64().unwrap_or(0);
+                result.usage.input += ev["usage"]["prompt_tokens"].as_u64().unwrap_or(0).saturating_sub(cached);
                 result.usage.output += ev["usage"]["completion_tokens"].as_u64().unwrap_or(0);
-                result.usage.cache_read += ev["usage"]["prompt_tokens_details"]["cached_tokens"].as_u64().unwrap_or(0);
+                result.usage.cache_read += cached;
             }
             if let Some(m) = ev["model"].as_str() {
                 result.model = m.to_string();
@@ -1043,7 +1054,7 @@ async fn responses(http: &reqwest::Client, pid: &str, p: &Provider, model: &str,
         demo: false,
         incomplete: None,
         usage: TokenUsage {
-            input: v["usage"]["input_tokens"].as_u64().unwrap_or(0),
+            input: v["usage"]["input_tokens"].as_u64().unwrap_or(0).saturating_sub(v["usage"]["input_tokens_details"]["cached_tokens"].as_u64().unwrap_or(0)),
             output: v["usage"]["output_tokens"].as_u64().unwrap_or(0),
             cache_read: v["usage"]["input_tokens_details"]["cached_tokens"].as_u64().unwrap_or(0),
             cache_write: 0,
@@ -1085,4 +1096,17 @@ async fn demo(req: &LlmRequest, pid: &str, model: &str, reason: &str, sink: &dyn
     }
     let incomplete = ask.contains("[demo-corte]").then(|| "llegó al límite de pasos de una sola ejecución (simulado)".to_string());
     LlmResult { text, provider: pid.into(), model: model.into(), demo: true, incomplete, ..Default::default() }
+}
+
+#[cfg(test)]
+mod pruebas_modelos {
+    use super::*;
+
+    #[test]
+    fn gemini_de_pago_no_cuenta_como_gratis() {
+        let cfg = crate::defaults::default_config();
+        assert!(is_free(&cfg, "gemini:gemini-helium"));
+        assert!(!is_free(&cfg, "gemini:gemini-4-carbon") && !is_free(&cfg, "gemini:gemini-4-neon"));
+        assert!(cfg.pricing.contains_key("gemini-4-carbon") && cfg.pricing.contains_key("gemini-4-neon"));
+    }
 }

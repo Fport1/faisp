@@ -1150,11 +1150,12 @@ async fn provider_test(State(st): St, Path(id): Path<String>, Json(b): Json<Test
     if model.is_empty() {
         model = match id.as_str() {
             "anthropic" | "claude" => "claude-haiku-5-5".into(),
-            "gemini" => "gemini-3.8-flash".into(),
+            "gemini" => "gemini-3.5-flash-lite".into(),
             "groq" => "openai/gpt-oss-20b".into(),
             "xai" => "grok-4.7".into(),
             "cerebras" => "gpt-oss-120b".into(),
-            "cloudflare" => "@cf/meta/llama-3.3-70b-instruct-fp8-fast".into(),
+            "cloudflare" => "@cf/openai/gpt-oss-20b".into(),
+            "openai" => "gpt-6-luna".into(),
             "chatgpt" => String::new(),
             _ => String::new(),
         };

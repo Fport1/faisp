@@ -75,7 +75,7 @@ pub fn detect_modpack(cfg: &mut Config) -> bool {
             builtin: true,
             tools: false,
             mcp: vec!["modpack-launcher".into()],
-            fallbacks: vec!["anthropic:claude-sonnet-5-5".into()],
+            fallbacks: vec!["anthropic:claude-sonnet-5-6".into()],
             ..Default::default()
         });
     }

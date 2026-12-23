@@ -42,17 +42,18 @@ Los datos se guardan en `%APPDATA%\faisp`: `config.json`, `db.json`, `plugins/`,
 | Proveedor | Para qué | Coste |
 |---|---|---|
 | Ollama | Local y privado | Gratis |
-| Google Gemini (`gemini-4-hydrogen`, `gemini-3.8-flash`) | 3D, diseño, tareas generales | Tier gratuito |
-| Groq (`openai/gpt-oss-120b`, `llama-3.3-70b-versatile`) | Tareas rápidas | Plan gratuito con límites |
+| Google Gemini (`gemini-helium`, `gemini-3.5-flash-lite`) | 3D, diseño, tareas generales | Tier gratuito |
+| Groq (`openai/gpt-oss-120b`, `openai/gpt-oss-20b`) | Tareas rápidas | Plan gratuito con límites |
 | Cerebras | Tareas rápidas | Prueba gratuita |
 | xAI Grok (`grok-4.7`) | Investigador con búsqueda web (Responses API) | De pago |
-| Anthropic Claude (Opus, Sonnet, Haiku) | Código, razonamiento; búsqueda web propia | De pago |
+| Anthropic Claude (Fable 5.2, Opus 5.6, Sonnet 5.6, Haiku 5.5) | Código, razonamiento; búsqueda web propia | De pago |
 | OpenRouter | Los modelos `:free` | Gratis |
 | OpenRouter, OpenAI, Mistral, LiteLLM | Resto | Según proveedor |
 
 - **Cadena de respaldo:** cada agente tiene un modelo principal y otros de respaldo. Si al principal le falta la clave, está saturado o falla, entra el siguiente.
 - **Modo ahorro:** activable por agente o para todos. Prueba primero los modelos gratuitos o locales.
 - **Comprobación de locales:** antes de usar Ollama o LiteLLM, faisp comprueba que responden.
+- **Claude con tu suscripción:** Opus 5.6 y Sonnet 5.6 necesitan Claude Code 2.1.354 o posterior (`claude update`).
 - **Ver modelos:** en Ajustes, este botón lista lo que ofrece cada API, por si cambian los IDs.
 
 ## Cuentas, conectores y audio
@@ -159,7 +160,7 @@ petición → Orquestador (Haiku: planifica en JSON, barato)
 | **Agente** | UI o `plugin.json` | `{ id, name, icon, model:"proveedor:modelo", effort, description, keywords, system, tools }` |
 | **Proveedor** | Ajustes | `anthropic`, o `openai` (cualquier `/chat/completions`: OpenRouter, LiteLLM, Ollama, Groq, DeepSeek…) |
 
-Los modelos se escriben como `proveedor:modelo`, por ejemplo `anthropic:claude-opus-5-5`, `openrouter:google/gemini-2.5-pro` u `ollama:qwen2.5-coder`.
+Los modelos se escriben como `proveedor:modelo`, por ejemplo `anthropic:claude-opus-5-6`, `openrouter:openai/gpt-6.2-sol` u `ollama:qwen2.5-coder`.
 
 ## Arquitectura
 

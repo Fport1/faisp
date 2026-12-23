@@ -53,7 +53,7 @@ pub async fn tts(http: &reqwest::Client, key: &str, voice_id: &str, text: &str, 
 }
 
 pub async fn sound(http: &reqwest::Client, key: &str, prompt: &str, secs: Option<f64>, looped: bool) -> anyhow::Result<Vec<u8>> {
-    let mut body = json!({"text": prompt, "loop": looped});
+    let mut body = json!({"text": prompt, "loop": looped, "model_id": "eleven_text_to_sound_v3"});
     if let Some(s) = secs {
         body["duration_seconds"] = json!(s.clamp(0.5, 30.0));
     }
@@ -61,7 +61,7 @@ pub async fn sound(http: &reqwest::Client, key: &str, prompt: &str, secs: Option
 }
 
 pub async fn music(http: &reqwest::Client, key: &str, prompt: &str, secs: Option<f64>, instrumental: bool) -> anyhow::Result<Vec<u8>> {
-    let mut body = json!({"prompt": prompt, "force_instrumental": instrumental});
+    let mut body = json!({"prompt": prompt, "force_instrumental": instrumental, "model_id": "music_v2_5"});
     if let Some(s) = secs {
         body["music_length_ms"] = json!((s.clamp(3.0, 600.0) * 1000.0) as u64);
     }

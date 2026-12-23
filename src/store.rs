@@ -203,7 +203,7 @@ pub struct Defaults {
 }
 impl Default for Defaults {
     fn default() -> Self {
-        Self { model: "anthropic:claude-opus-5-5".into(), effort: "medium".into(), mode: "auto".into() }
+        Self { model: "anthropic:claude-opus-5-6".into(), effort: "medium".into(), mode: "auto".into() }
     }
 }
 

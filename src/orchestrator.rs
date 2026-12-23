@@ -826,7 +826,7 @@ async fn gemini_media_tool(st: &Arc<AppState>, project: Option<&Project>, chat_i
     if !path.exists() {
         return format!("No existe: {}", path.display());
     }
-    let model = "gemini-3.8-flash";
+    let model = "gemini-helium";
     match crate::gemini_media::analyze(&st.http, &key, model, &path, &pregunta).await {
         Ok((text, inp, out)) => {
             let r = LlmResult { text: text.clone(), provider: "gemini".into(), model: model.into(), usage: TokenUsage { input: inp, output: out, ..Default::default() }, ..Default::default() };

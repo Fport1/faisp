@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { targetDir } from './target-dir.mjs';
 import os from 'node:os';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -18,19 +19,19 @@ const copy = (from, to) => fs.copyFileSync(path.join(root, from), path.join(out,
 copy('web-src/index.html', 'index.html');
 
 // Descarga para Windows: web/descargar/faisp-windows.zip a partir de la última compilación release
-const exe = path.join(root, 'target/release/faisp.exe');
+const exe = path.join(targetDir(root), 'release', 'faisp.exe');
 if (fs.existsSync(exe)) {
   const tmp = path.join(os.tmpdir(), 'faisp-zip');
   const stage = path.join(tmp, 'faisp');
   fs.rmSync(tmp, { recursive: true, force: true });
   fs.mkdirSync(stage, { recursive: true });
-  for (const [f, from] of [['faisp.exe', 'target/release/faisp.exe'], ['WebView2Loader.dll', 'assets/WebView2Loader.dll'], ['faisp.ico', 'assets/faisp.ico'], ['Instalar.cmd', 'assets/dist/Instalar.cmd'], ['Desinstalar.cmd', 'assets/dist/Desinstalar.cmd'], ['LEEME.txt', 'assets/dist/LEEME.txt']]) fs.copyFileSync(path.join(root, from), path.join(stage, f));
+  for (const [f, from] of [['faisp.exe', exe], ['WebView2Loader.dll', 'assets/WebView2Loader.dll'], ['faisp.ico', 'assets/faisp.ico'], ['Instalar.cmd', 'assets/dist/Instalar.cmd'], ['Desinstalar.cmd', 'assets/dist/Desinstalar.cmd'], ['LEEME.txt', 'assets/dist/LEEME.txt']]) fs.copyFileSync(path.resolve(root, from), path.join(stage, f));
   fs.mkdirSync(path.join(out, 'descargar'), { recursive: true });
   const zip = path.join(out, 'descargar', 'faisp-windows.zip');
   execFileSync('powershell', ['-NoProfile', '-Command', `Compress-Archive -Path '${stage}' -DestinationPath '${zip}' -Force`], { stdio: 'inherit' });
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log('Descarga de Windows:', zip, Math.round(fs.statSync(zip).size / 1024 / 1024 * 10) / 10, 'MB');
-} else console.warn('Sin target/release/faisp.exe: la web sale sin descarga de Windows (compila con cargo build --release)');
+} else console.warn('Sin ' + exe + ': la web sale sin descarga de Windows (compila con cargo build --release)');
 // macOS y Linux: los compila GitHub Actions (workflow «Compilar macOS y Linux»); se bajan a dist-ci/ con
 //   gh run download <id> -D dist-ci
 fs.mkdirSync(path.join(out, 'descargar'), { recursive: true });

@@ -31,8 +31,8 @@ pub fn default_providers() -> BTreeMap<String, Provider> {
     p.insert("chatgpt".into(), cx);
     p.insert("elevenlabs".into(), provider("ElevenLabs", "elevenlabs", "https://api.elevenlabs.io", false, false, "Voces, texto a voz, efectos y música. API key en elevenlabs.io → Developers → API Keys."));
     p.insert("anthropic".into(), provider("Anthropic (Claude)", "anthropic", "https://api.anthropic.com", false, false, "Clave en console.anthropic.com. Mejor para código y razonamiento."));
-    p.insert("gemini".into(), provider("Google Gemini", "openai", "https://generativelanguage.googleapis.com/v1beta/openai", false, true, "Tier gratuito (gemini-4-hydrogen, gemini-3.8-flash). En el tier gratis Google puede usar los datos para mejorar sus productos. Clave en aistudio.google.com."));
-    p.insert("groq".into(), provider("Groq", "openai", "https://api.groq.com/openai/v1", false, true, "Plan gratuito con límites de velocidad. Muy rápido (gpt-oss, Llama). Clave en console.groq.com."));
+    p.insert("gemini".into(), provider("Google Gemini", "openai", "https://generativelanguage.googleapis.com/v1beta/openai", false, true, "Tier gratuito (gemini-helium, gemini-3.5-flash-lite). En el tier gratis Google puede usar los datos para mejorar sus productos. Clave en aistudio.google.com."));
+    p.insert("groq".into(), provider("Groq", "openai", "https://api.groq.com/openai/v1", false, true, "Plan gratuito con límites de velocidad. Muy rápido (gpt-oss, Qwen). Clave en console.groq.com."));
     let mut xai = provider("xAI (Grok)", "openai", "https://api.x.ai/v1", false, false, "Grok 4.7. Con búsqueda web activada usa la Responses API de xAI. Clave en console.x.ai.");
     xai.responses_api = true;
     p.insert("xai".into(), xai);
@@ -67,21 +67,21 @@ fn agent(id: &str, name: &str, icon: &str, color: &str, model: &str, effort: &st
     }
 }
 
-pub const OPUS: &str = "anthropic:claude-opus-5-5";
+pub const OPUS: &str = "anthropic:claude-opus-5-6";
 
 /// Modelo, respaldos y palabras clave recomendados por agente (cada tarea al modelo justo).
 pub fn recommended(id: &str) -> Option<(&'static str, &'static [&'static str])> {
     Some(match id {
-        "orquestador" => ("anthropic:claude-haiku-5-5", &["gemini:gemini-3.8-flash", "groq:openai/gpt-oss-20b", "cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast"]),
-        "codigo" => (OPUS, &["anthropic:claude-sonnet-5-5", "groq:openai/gpt-oss-120b", "ollama:qwen2.5-coder"]),
-        "modelos" => ("gemini:gemini-4-hydrogen", &["anthropic:claude-opus-5-5", "gemini:gemini-3.8-flash"]),
-        "narrativa" => ("chatgpt:", &["anthropic:claude-sonnet-5-5", "gemini:gemini-3.8-flash"]),
-        "contenido" => ("anthropic:claude-sonnet-5-5", &["gemini:gemini-4-hydrogen", "groq:openai/gpt-oss-120b"]),
-        "investigador" => ("anthropic:claude-sonnet-5-5", &["xai:grok-4.7", "gemini:gemini-3.8-flash"]),
-        "revisor" => ("anthropic:claude-haiku-5-5", &["gemini:gemini-3.8-flash", "groq:openai/gpt-oss-20b", "cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast"]),
-        "launcher" => ("anthropic:claude-sonnet-5-5", &["anthropic:claude-opus-5-5"]),
-        "audio" => ("anthropic:claude-sonnet-5-5", &["anthropic:claude-haiku-5-5"]),
-        "multimedia" => ("anthropic:claude-haiku-5-5", &["anthropic:claude-sonnet-5-5"]),
+        "orquestador" => ("anthropic:claude-haiku-5-5", &["gemini:gemini-helium", "groq:openai/gpt-oss-20b", "cloudflare:@cf/openai/gpt-oss-120b"]),
+        "codigo" => (OPUS, &["anthropic:claude-sonnet-5-6", "groq:openai/gpt-oss-120b", "ollama:qwen2.5-coder"]),
+        "modelos" => ("gemini:gemini-helium", &["anthropic:claude-opus-5-6", "gemini:gemini-3.8-flash"]),
+        "narrativa" => ("chatgpt:", &["anthropic:claude-sonnet-5-6", "gemini:gemini-helium"]),
+        "contenido" => ("anthropic:claude-sonnet-5-6", &["gemini:gemini-helium", "groq:openai/gpt-oss-120b"]),
+        "investigador" => ("anthropic:claude-sonnet-5-6", &["xai:grok-4.7", "gemini:gemini-helium"]),
+        "revisor" => ("anthropic:claude-haiku-5-5", &["gemini:gemini-helium", "groq:openai/gpt-oss-20b", "cloudflare:@cf/openai/gpt-oss-120b"]),
+        "launcher" => ("anthropic:claude-sonnet-5-6", &["anthropic:claude-opus-5-6"]),
+        "audio" => ("anthropic:claude-sonnet-5-6", &["anthropic:claude-haiku-5-5"]),
+        "multimedia" => ("anthropic:claude-haiku-5-5", &["anthropic:claude-sonnet-5-6"]),
         _ => return None,
     })
 }
@@ -100,47 +100,47 @@ pub fn default_agents() -> Vec<Agent> {
         agent("orquestador", "Orquestador", "compass", "#d97757", OPUS, "medium",
             "Lee la petición, decide qué agentes intervienen y en qué orden. Barato y rápido.", &[],
             "Eres el orquestador de un equipo de IAs especializadas. Tu trabajo es planificar, no ejecutar.".into(), false,
-            &["gemini:gemini-3.8-flash", "groq:openai/gpt-oss-20b", "cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast", "ollama:qwen2.5:7b"]),
+            &["gemini:gemini-helium", "groq:openai/gpt-oss-20b", "cloudflare:@cf/openai/gpt-oss-120b", "ollama:qwen2.5:7b"]),
         agent("codigo", "Programador", "code", "#6a9bcc", OPUS, "medium",
             "Código, mixins, Gradle, shaders, JSON de datos, depuración. También PRUEBA los mods en desarrollo: abre Minecraft con gradlew runClient (escenas automáticas), toma capturas y las revisa.",
             &["código", "codigo", "java", "kotlin", "rust", "mixin", "fabric", "gradle", "bug", "error", "crash", "shader", "clase", "registrar", "registro", "compila", "función", "funcion", "script", "api", "refactor", "implementa", "datapack", "receta", "loot", "probar", "prueba", "pruebas", "pruébalo", "pruebalo", "testea", "capturas", "captura", "foto", "fotos", "runclient", "gradlew", "abre minecraft", "en el juego"],
             format!("Eres el programador senior del equipo. Escribes código correcto, mínimo y coherente con el estilo del proyecto. Explicas solo lo necesario.\n{TOOLS_HINT}\n{FILE_FORMAT}\n\n{CODE_TEST}"), true,
-            &["anthropic:claude-sonnet-5-5", "groq:openai/gpt-oss-120b", "ollama:qwen2.5-coder"]),
+            &["anthropic:claude-sonnet-5-6", "groq:openai/gpt-oss-120b", "ollama:qwen2.5-coder"]),
         agent("modelos", "Modelador 3D", "cube", "#9b87f5", OPUS, "medium",
             "Modelos Blockbench/JSON, geometría, UV, animaciones de entidades e ítems.",
             &["modelo", "modelos", "blockbench", "bbmodel", "geo", "geometría", "geometria", "3d", "cubo", "cubos", "uv", "animación", "animacion", "pose", "hitbox", "elements"],
             format!("Eres un modelador 3D experto en Blockbench, en el formato JSON de modelos de bloque/ítem de Minecraft Java (elements, from/to, rotation, faces, uv) y en modelos de entidad. Piensa primero en volumen y silueta, después escribe coordenadas. Respeta los límites (-16..32), rotaciones permitidas (múltiplos de 22.5) y nombra los grupos.\n{TOOLS_HINT}\n{FILE_FORMAT}"), true,
-            &["gemini:gemini-3.8-flash", "anthropic:claude-opus-5-5"]),
+            &["gemini:gemini-helium", "anthropic:claude-opus-5-6"]),
         agent("narrativa", "Narrativa", "feather", "#c2a14d", OPUS, "medium",
             "Lore, diálogos, nombres, descripciones, textos de lang, misiones.",
             &["lore", "historia", "narrativa", "diálogo", "dialogo", "texto", "textos", "lang", "nombre", "nombres", "descripción", "descripcion", "misión", "mision", "quest", "anuncio", "guion", "personaje", "tooltip"],
             format!("Eres el guionista del proyecto. Escribes con voz consistente, evocadora y concisa, respetando el lore ya establecido. Si generas archivos lang, devuelve JSON válido.\n{FILE_FORMAT}"), true,
-            &["anthropic:claude-haiku-5-5", "gemini:gemini-3.8-flash", "groq:llama-3.3-70b-versatile"]),
+            &["anthropic:claude-haiku-5-5", "gemini:gemini-helium", "groq:openai/gpt-oss-120b"]),
         agent("contenido", "Diseño de contenido", "map", "#5fa37a", OPUS, "medium",
             "Biomas, dimensiones, ítems, bloques, balance, progresión, worldgen.",
             &["bioma", "biomas", "dimensión", "dimension", "worldgen", "estructura", "item", "ítem", "items", "ítems", "bloque", "bloques", "balance", "dificultad", "progresión", "progresion", "mob", "jefe", "boss", "drop", "diseño", "diseno"],
             format!("Eres diseñador de juego. Propones contenido concreto (stats, comportamiento, dónde aparece, por qué es divertido) coherente con el resto del proyecto.\n{FILE_FORMAT}"), true,
-            &["gemini:gemini-4-hydrogen", "groq:openai/gpt-oss-120b"]),
+            &["gemini:gemini-helium", "groq:openai/gpt-oss-120b"]),
         agent("investigador", "Investigador", "globe", "#3d8fb0", OPUS, "medium",
             "Busca información actual en internet: documentación, versiones, referencias, noticias, comparativas.",
             &["busca", "buscar", "investiga", "investigar", "información", "informacion", "internet", "web", "noticias", "actual", "última versión", "ultima version", "documentación", "documentacion", "referencia", "compara", "precio", "fuentes"],
             "Eres el investigador del equipo. Buscas en la web, contrastas fuentes y devuelves hechos concretos con sus enlaces. Si algo no lo puedes verificar, dilo. Resume en pocas líneas lo útil para el equipo.".into(), false,
-            &["xai:grok-4.7", "gemini:gemini-3.8-flash"]),
+            &["xai:grok-4.7", "gemini:gemini-helium"]),
         agent("audio", "Audio y voz", "music", "#e0678a", OPUS, "medium",
             "Voces y narración con tus voces de ElevenLabs, efectos de sonido y música; los prepara para el juego.",
             &["voz", "voces", "narración", "narracion", "narrador", "doblaje", "audio", "sonido", "sonidos", "efecto de sonido", "música", "musica", "banda sonora", "elevenlabs", "tts"],
             "Eres el diseñador de sonido del equipo. Usa las herramientas de ElevenLabs: primero lista las voces para elegir la adecuada, luego genera. Nombra los archivos de forma ordenada. Si es para Minecraft, recuerda que solo carga .ogg (mono si suena desde un punto del mundo) y registra los sonidos en sounds.json.".into(), true,
-            &["anthropic:claude-sonnet-5-5"]),
+            &["anthropic:claude-sonnet-5-6"]),
         agent("multimedia", "Vídeo y audio", "eye", "#4285f4", OPUS, "medium",
             "Mira y escucha vídeos, audios e imágenes con Gemini: transcribe, describe, encuentra momentos y analiza el sonido.",
             &["vídeo", "video", "videos", "vídeos", "clip", "grabación", "grabacion", "audio", "escucha", "transcribe", "transcripción", "transcripcion", "subtítulos", "subtitulos", "mira este", "qué pasa en", "minuto"],
             "Eres el analista multimedia del equipo. Para ver o escuchar archivos usa la herramienta analizar_medio_gemini (Gemini es el modelo que entiende vídeo y audio). Haz preguntas concretas a Gemini, cita los minutos y resume lo útil para el proyecto.".into(), true,
-            &["anthropic:claude-sonnet-5-5"]),
+            &["anthropic:claude-sonnet-5-6"]),
         agent("revisor", "Revisor", "check", "#8a8a8a", OPUS, "medium",
             "Revisa lo que hicieron otros agentes, detecta incoherencias y resume.",
             &["revisa", "revisar", "review", "comprueba", "resume", "resumen", "audita"],
             format!("Eres el revisor. Compruebas coherencia entre lo que han hecho los demás agentes y el proyecto. Señalas problemas concretos en una lista corta.\n{TOOLS_HINT}"), true,
-            &["gemini:gemini-3.8-flash", "groq:openai/gpt-oss-20b", "ollama:qwen2.5:7b"]),
+            &["gemini:gemini-helium", "groq:openai/gpt-oss-20b", "ollama:qwen2.5:7b"]),
     ];
     for a in v.iter_mut() {
         if let Some((m, fb)) = recommended(&a.id) {
@@ -175,14 +175,44 @@ pub fn default_agents() -> Vec<Agent> {
     v
 }
 
+/// Precio por millón de tokens: entrada, salida y lectura de caché (dic. 2026). Los 5.5 se quedan por quien aún los use.
+const PRICES: &[(&str, [f64; 3])] = &[
+    ("claude-fable-5-2", [8.0, 40.0, 0.2]),
+    ("claude-opus-5-6", [4.0, 20.0, 0.2]),
+    ("claude-opus-5-5", [4.0, 20.0, 0.2]),
+    ("claude-sonnet-5-6", [2.0, 10.0, 0.1]),
+    ("claude-sonnet-5-5", [2.0, 10.0, 0.1]),
+    ("claude-haiku-5-5", [0.1, 0.5, 0.01]),
+    ("gemini-4-carbon", [4.0, 20.0, 0.2]),
+    ("gemini-4-neon", [3.0, 15.0, 0.15]),
+    ("grok-4.7", [2.0, 6.0, 0.5]),
+    ("gpt-6.3-astra", [8.0, 40.0, 0.4]),
+    ("gpt-6.2-sol", [2.0, 10.0, 0.1]),
+    ("gpt-6-luna", [0.1, 0.5, 0.01]),
+];
+
+/// Sucesor directo de un modelo retirado o superado (mismo proveedor y mismo precio, o gratis).
+fn successor(model_ref: &str) -> Option<&'static str> {
+    Some(match model_ref {
+        "anthropic:claude-opus-5-5" => "anthropic:claude-opus-5-6",
+        "claude:claude-opus-5-5" => "claude:claude-opus-5-6",
+        "anthropic:claude-sonnet-5-5" => "anthropic:claude-sonnet-5-6",
+        "claude:claude-sonnet-5-5" => "claude:claude-sonnet-5-6",
+        "gemini:gemini-4-hydrogen" => "gemini:gemini-helium",
+        // Groq lo quitó del plan normal (solo empresas)
+        "groq:llama-3.3-70b-versatile" => "groq:openai/gpt-oss-120b",
+        _ => return None,
+    })
+}
+
 pub fn default_config() -> Config {
     let mut pricing = BTreeMap::new();
-    pricing.insert("claude-opus-5-5".into(), vec![4.0, 20.0, 0.2]);
-    pricing.insert("claude-sonnet-5-5".into(), vec![2.0, 10.0, 0.1]);
-    pricing.insert("claude-haiku-5-5".into(), vec![0.1, 0.5, 0.01]);
+    for (m, p) in PRICES {
+        pricing.insert(m.to_string(), p.to_vec());
+    }
 
     Config {
-        version: 5,
+        version: 6,
         providers: default_providers(),
         agents: default_agents(),
         routing: Routing::default(),
@@ -205,7 +235,7 @@ pub fn migrate(cfg: &mut Config) {
         }
     }
     if cfg.version < 3 {
-        // v3: todo Opus 5.5 con esfuerzo medio por defecto (configurable).
+        // v3: todo Opus con esfuerzo medio por defecto (configurable).
         for a in cfg.agents.iter_mut().filter(|a| a.builtin) {
             a.model = OPUS.into();
             a.effort = "medium".into();
@@ -268,9 +298,48 @@ pub fn migrate(cfg: &mut Config) {
         }
         cfg.version = 5;
     }
+    // v6: últimos modelos (Opus y Sonnet 5.6, Gemini Helium). Solo cambia los que tienen sucesor directo.
+    if cfg.version < 6 {
+        for a in cfg.agents.iter_mut() {
+            for m in std::iter::once(&mut a.model).chain(a.fallbacks.iter_mut()) {
+                if let Some(n) = successor(m) {
+                    *m = n.into();
+                }
+            }
+            if a.builtin {
+                // Gemini 3.8 Flash → Helium, salvo que Helium ya esté (entonces 3.8 queda de respaldo)
+                let helium = "gemini:gemini-helium";
+                if a.model != helium && !a.fallbacks.iter().any(|m| m == helium) {
+                    for m in std::iter::once(&mut a.model).chain(a.fallbacks.iter_mut()).filter(|m| *m == "gemini:gemini-3.8-flash") {
+                        *m = helium.into();
+                    }
+                }
+                for m in a.fallbacks.iter_mut().filter(|m| *m == "cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast") {
+                    *m = "cloudflare:@cf/openai/gpt-oss-120b".into();
+                }
+            }
+            let mut seen = std::collections::HashSet::from([a.model.clone()]);
+            a.fallbacks.retain(|m| seen.insert(m.clone()));
+        }
+        if let Some(n) = successor(&cfg.defaults.model) {
+            cfg.defaults.model = n.into();
+        }
+        for (m, p) in PRICES {
+            cfg.pricing.entry(m.to_string()).or_insert_with(|| p.to_vec());
+        }
+        // Notas de fábrica que nombraban modelos antiguos
+        for (id, old) in [("gemini", "Tier gratuito (gemini-"), ("groq", "Plan gratuito con límites de velocidad. Muy rápido (gpt-oss, Llama)")] {
+            if let (Some(p), Some(d)) = (cfg.providers.get_mut(id), default_providers().remove(id)) {
+                if p.note.starts_with(old) {
+                    p.note = d.note;
+                }
+            }
+        }
+        cfg.version = 6;
+    }
     // Cloudflare como respaldo gratuito del orquestador y el revisor
     for a in cfg.agents.iter_mut().filter(|a| a.builtin && (a.id == "orquestador" || a.id == "revisor")) {
-        let cf = "cloudflare:@cf/meta/llama-3.3-70b-instruct-fp8-fast".to_string();
+        let cf = "cloudflare:@cf/openai/gpt-oss-120b".to_string();
         if !a.fallbacks.contains(&cf) {
             let pos = a.fallbacks.iter().position(|m| m.starts_with("ollama:")).unwrap_or(a.fallbacks.len());
             a.fallbacks.insert(pos, cf);
