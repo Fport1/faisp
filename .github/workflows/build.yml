@@ -27,6 +27,8 @@ jobs:
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
       - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
       - run: cargo build --release --target aarch64-apple-darwin
       - run: cargo build --release --target x86_64-apple-darwin
       # Con los mismos secrets de Apple que Modpack Launcher firma y notariza; sin ellos, firma ad-hoc
@@ -38,14 +40,14 @@ jobs:
           NOTARY_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           NOTARY_KEY_CONTENT: ${{ secrets.APPLE_API_KEY_CONTENT }}
         run: bash scripts/package-macos.sh
-      - name: Probar instalación y actualización
-        run: bash scripts/test-macos.sh
       - uses: actions/upload-artifact@v4
         with:
           name: faisp-macos
           path: |
             dist/faisp-macos.dmg
             dist/faisp-macos.zip
+      - name: Probar instalación y actualización
+        run: bash scripts/test-macos.sh
 
   linux:
     # 22.04: el binario sale con una glibc antigua y funciona en más distribuciones
@@ -55,6 +57,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
       - name: Dependencias de WebKitGTK
         run: |
           sudo apt-get update

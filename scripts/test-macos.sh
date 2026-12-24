@@ -24,16 +24,19 @@ ditto -c -k --sequesterRsrc --keepParent "$T/new/faisp.app" "$T/web/faisp-macos.
 json() { echo "{\"version\":\"99.0.0\",\"files\":{\"macosUpdate\":{\"size\":1,\"sha256\":\"$1\"}}}" > "$T/web/version.json"; }
 json 0000
 (cd "$T/web" && exec python3 -m http.server 4500 --bind 127.0.0.1 >"$T/web.log" 2>&1) &
+for _ in $(seq 60); do curl -sf http://127.0.0.1:4500/version.json >/dev/null && break; sleep 0.5; done
+curl -sf http://127.0.0.1:4500/version.json >/dev/null || fallo 'el servidor de prueba no arranca'
 
 FAISP_UPDATE_BASE=http://127.0.0.1:4500 "$APP/Contents/MacOS/faisp" --headless --port 4399 --data "$T/data" >"$T/app.log" 2>&1 &
 PID=$!
 for _ in $(seq 60); do curl -sf http://127.0.0.1:4399/api/state >/dev/null && break; sleep 0.5; done
-curl -sf http://127.0.0.1:4399/api/update/check | grep -q '"available":true' || fallo 'no avisa de la versión nueva'
+R=$(curl -s http://127.0.0.1:4399/api/update/check); [[ "$R" == *'"available":true'* ]] || fallo "no avisa de la versión nueva: $R"
 
-curl -s -X POST -H 'X-Faisp: 1' http://127.0.0.1:4399/api/update/install | grep -q 'no coincide' || fallo 'acepta una descarga con otra huella'
+instala() { curl -s -X POST -H 'X-Faisp: 1' http://127.0.0.1:4399/api/update/install; }
+R=$(instala); [[ "$R" == *'no coincide'* ]] || fallo "acepta una descarga con otra huella: $R"
 echo '[mac] ok    rechaza una descarga cuya huella no coincide'
 json "$(shasum -a 256 "$T/web/faisp-macos.zip" | cut -d' ' -f1)"
-curl -s -X POST -H 'X-Faisp: 1' http://127.0.0.1:4399/api/update/install | grep -q '"ok":true' || fallo 'la actualización da error'
+R=$(instala); [[ "$R" == *'"ok":true'* ]] || fallo "la actualización da error: $R"
 for _ in $(seq 60); do [ "$(ver "$PLIST" 2>/dev/null)" = 99.0.0 ] && break; sleep 0.5; done
 [ "$(ver "$PLIST")" = 99.0.0 ] || fallo 'la app no se cambió'
 kill -0 $PID 2>/dev/null && fallo 'la versión anterior sigue abierta'
