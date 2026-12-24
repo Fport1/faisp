@@ -10,6 +10,6 @@ Si macOS dice que no puede comprobar el desarrollador:
   (O en Terminal: xattr -dr com.apple.quarantine /Applications/faisp.app)
 
 Requiere macOS 11 o posterior.
-Actualizar: la app te avisa; descarga la versión nueva y sustituye la anterior en Aplicaciones.
+Actualizar: la app te avisa; pulsa «Actualizar» y se cambia y se vuelve a abrir sola.
 Tus claves, chats y ajustes se guardan solo en este Mac.
 Web: https://faisp.vercel.app

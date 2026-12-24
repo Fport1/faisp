@@ -216,6 +216,8 @@ async function modelos() {
   f.stop(); await sleep(500);
   const cp = path.join(d, 'config.json'); demoConfig(cp);
   const c = JSON.parse(fs.readFileSync(cp, 'utf8'));
+  check(c.budget.maxToolRounds === 60, 'de fábrica, 60 rondas de herramientas');
+  c.budget.maxToolRounds = 12;
   c.version = 5; c.defaults.model = 'anthropic:claude-opus-5-5';
   c.pricing = { 'claude-opus-5-5': [4, 20, 0.2], 'claude-haiku-5-5': [9, 9, 9] };
   const set = (id, model, fallbacks) => Object.assign(c.agents.find((a) => a.id === id), { model, fallbacks });
@@ -231,7 +233,8 @@ async function modelos() {
   es('revisor', 'anthropic:claude-haiku-5-5', 'gemini:gemini-helium', 'cloudflare:@cf/openai/gpt-oss-120b');
   es('narrativa', 'openrouter:mi/modelo', 'groq:openai/gpt-oss-120b');
   es('mio', 'gemini:gemini-3.8-flash', 'claude:claude-sonnet-5-6');
-  check(st.config.defaults.model === 'anthropic:claude-opus-5-6' && st.config.version === 6, 'migración v6: modelo por defecto y versión');
+  check(st.config.defaults.model === 'anthropic:claude-opus-5-6' && st.config.version === 7, 'migración v6: modelo por defecto y versión');
+  check(st.config.budget.maxToolRounds === 60, 'migración v7: 12 rondas pasan a 60');
   check(st.config.pricing['claude-haiku-5-5'][0] === 9 && st.config.pricing['claude-opus-5-6'][0] === 4, 'migración v6: añade precios sin pisar los del usuario');
   f.stop(); await sleep(300);
   fs.rmSync(d, { recursive: true, force: true });

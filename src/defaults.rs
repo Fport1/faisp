@@ -212,7 +212,7 @@ pub fn default_config() -> Config {
     }
 
     Config {
-        version: 6,
+        version: 7,
         providers: default_providers(),
         agents: default_agents(),
         routing: Routing::default(),
@@ -336,6 +336,13 @@ pub fn migrate(cfg: &mut Config) {
             }
         }
         cfg.version = 6;
+    }
+    // v7: 12 rondas de herramientas cortaban los encargos largos; quien puso otro número lo conserva
+    if cfg.version < 7 {
+        if cfg.budget.max_tool_rounds == 12 {
+            cfg.budget.max_tool_rounds = 60;
+        }
+        cfg.version = 7;
     }
     // Cloudflare como respaldo gratuito del orquestador y el revisor
     for a in cfg.agents.iter_mut().filter(|a| a.builtin && (a.id == "orquestador" || a.id == "revisor")) {

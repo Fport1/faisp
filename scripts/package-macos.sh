@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Monta dist/faisp.app (binario universal Intel + Apple Silicon) y dist/faisp-macos.zip.
+# Monta dist/faisp.app (binario universal Intel + Apple Silicon), dist/faisp-macos.dmg (para instalar) y
+# dist/faisp-macos.zip (el que usa el botón «Actualizar» de la app).
 # Si hay certificado Developer ID y clave de notarización (variables de entorno), firma y notariza;
 # si no, firma ad-hoc (obligatoria para que arranque en Apple Silicon).
 set -euo pipefail
@@ -52,19 +53,34 @@ if [ -n "${MAC_CSC_LINK:-}" ] && [ -n "${NOTARY_KEY_ID:-}" ]; then
   ID=$(security find-identity -v -p codesigning "$KEYCHAIN" | grep "Developer ID Application" | head -1 | sed -E 's/.*"(.*)".*/\1/')
   codesign --force --options runtime --timestamp -s "$ID" "$APP"
   printf '%s' "$NOTARY_KEY_CONTENT" > "$RUNNER_TEMP/AuthKey.p8"
+  # --timeout: si Apple no responde, no se queda colgado horas. «Accepted» o se para aquí.
+  notarize() {
+    xcrun notarytool submit "$1" --key "$RUNNER_TEMP/AuthKey.p8" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER" --wait --timeout 35m | tee "$RUNNER_TEMP/notary.txt"
+    grep -q 'status: Accepted' "$RUNNER_TEMP/notary.txt"
+  }
   ditto -c -k --keepParent "$APP" dist/notarizar.zip
-  # Con timeout propio: si Apple no responde, no se queda colgado horas
-  timeout 2100 xcrun notarytool submit dist/notarizar.zip --key "$RUNNER_TEMP/AuthKey.p8" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER" --wait
+  notarize dist/notarizar.zip
   xcrun stapler staple "$APP"
-  rm -f dist/notarizar.zip "$RUNNER_TEMP/AuthKey.p8"
+  rm -f dist/notarizar.zip
 else
   echo "Sin secrets de Apple: firma ad-hoc (al abrirla la primera vez, macOS pedirá permiso)"
   codesign --force --deep -s - "$APP"
 fi
 
-# El .zip lleva faisp.app y el LÉEME (ditto conserva permisos y la firma)
-mkdir -p dist/pack
-ditto "$APP" dist/pack/faisp.app
-cp assets/dist/LEEME-macOS.txt dist/pack/LEEME.txt
-ditto -c -k --sequesterRsrc dist/pack dist/faisp-macos.zip
+# .zip para la actualización desde la app (ditto conserva permisos y la firma)
+ditto -c -k --sequesterRsrc --keepParent "$APP" dist/faisp-macos.zip
+
+# .dmg para instalar: se abre y se arrastra faisp a Aplicaciones
+mkdir -p dist/dmg
+ditto "$APP" dist/dmg/faisp.app
+ln -s /Applications dist/dmg/Aplicaciones
+cp assets/dist/LEEME-macOS.txt dist/dmg/LEEME.txt
+hdiutil create -volname "faisp" -srcfolder dist/dmg -fs HFS+ -format UDZO -ov dist/faisp-macos.dmg
+if [ -n "${ID:-}" ]; then
+  codesign --force --timestamp -s "$ID" dist/faisp-macos.dmg
+  notarize dist/faisp-macos.dmg
+  xcrun stapler staple dist/faisp-macos.dmg
+  rm -f "$RUNNER_TEMP/AuthKey.p8"
+fi
+rm -rf dist/dmg
 ls -la dist

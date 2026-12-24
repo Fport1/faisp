@@ -2144,8 +2144,8 @@ async function checkUpdates(silent) {
 }
 async function installUpdate() {
   const u = S.update; if (!u?.available) return;
-  // En macOS y Linux: se descarga desde la web (la instalación automática es solo de Windows por ahora)
-  if (S.st?.os && S.st.os !== 'windows') { window.open('https://faisp.vercel.app/#descargar', '_blank'); toast('Descarga la versión ' + u.latest + ' y sustituye la anterior'); return; }
+  // En Linux se descarga desde la web; Windows y macOS se actualizan solos
+  if (S.st?.os === 'linux') { window.open('https://faisp.vercel.app/#descargar', '_blank'); toast('Descarga la versión ' + u.latest + ' y sustituye la anterior'); return; }
   if (!(await ask(`¿Actualizar faisp a la versión ${u.latest}? Se descargará (${u.size ? Math.round(u.size / 1048576 * 10) / 10 + ' MB' : 'unos MB'}), faisp se cerrará y se volverá a abrir. Tus chats, claves y ajustes se conservan.`, { ok: 'Actualizar ahora' }))) return;
   toast('Descargando la versión ' + u.latest + '…');
   try {

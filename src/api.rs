@@ -606,8 +606,13 @@ fn ver_tuple(v: &str) -> (u64, u64, u64) {
     (p.first().copied().unwrap_or(0), p.get(1).copied().unwrap_or(0), p.get(2).copied().unwrap_or(0))
 }
 
+/// De dónde se actualiza. Solo para pruebas se puede apuntar a un servidor de este mismo equipo.
+fn update_base() -> String {
+    std::env::var("FAISP_UPDATE_BASE").ok().filter(|u| u.starts_with("http://127.0.0.1:")).unwrap_or_else(|| UPDATE_BASE.into())
+}
+
 async fn fetch_latest(st: &AppState) -> Result<Value, (StatusCode, String)> {
-    let r = st.http.get(format!("{UPDATE_BASE}/version.json?t={}", chrono::Utc::now().timestamp())).timeout(std::time::Duration::from_secs(15)).send().await.map_err(|e| bad(format!("No se pudo consultar: {e}")))?;
+    let r = st.http.get(format!("{}/version.json?t={}", update_base(), chrono::Utc::now().timestamp())).timeout(std::time::Duration::from_secs(15)).send().await.map_err(|e| bad(format!("No se pudo consultar: {e}")))?;
     if !r.status().is_success() {
         return Err(bad(format!("No se pudo consultar ({})", r.status())));
     }
@@ -618,31 +623,108 @@ async fn update_check(State(st): St) -> ApiResult {
     let v = fetch_latest(&st).await?;
     let latest = v["version"].as_str().unwrap_or("0.0.0").to_string();
     let cur = env!("CARGO_PKG_VERSION");
-    Ok(Json(json!({"current": cur, "latest": latest, "available": ver_tuple(&latest) > ver_tuple(cur), "notes": v["notes"], "date": v["date"], "channel": v["channel"], "size": v["size"]})))
+    Ok(Json(json!({"current": cur, "latest": latest, "available": ver_tuple(&latest) > ver_tuple(cur), "notes": v["notes"], "date": v["date"], "channel": v["channel"], "size": update_file(&v).map(|(_, f)| f["size"].clone())})))
 }
 
-/// Descarga la versión nueva, comprueba su huella SHA-256, la descomprime y lanza su Instalar.cmd
-/// (que cierra faisp, copia los archivos y la vuelve a abrir). Los datos del usuario no se tocan.
+/// Paquete con el que se actualiza este sistema: (nombre, datos de version.json). None: se descarga a mano.
+fn update_file(v: &Value) -> Option<(&'static str, &Value)> {
+    match std::env::consts::OS {
+        "windows" => Some(("faisp-windows.zip", &v["files"]["windows"])),
+        "macos" => Some(("faisp-macos.zip", &v["files"]["macosUpdate"])),
+        _ => None,
+    }
+}
+
+/// Carpeta faisp.app desde la que se ejecuta, si está en un sitio donde se puede sustituir.
+fn mac_app(exe: &std::path::Path) -> Result<std::path::PathBuf, String> {
+    let app = exe.ancestors().find(|p| p.extension().is_some_and(|x| x == "app")).ok_or("faisp no se está ejecutando como aplicación de macOS")?;
+    let s = app.to_string_lossy();
+    // Abierta desde el .dmg o en cuarentena (macOS la ejecuta desde una copia de solo lectura)
+    if s.starts_with("/Volumes/") || s.contains("/AppTranslocation/") {
+        return Err("Arrastra faisp a la carpeta Aplicaciones, ábrela desde ahí y vuelve a pulsar Actualizar".into());
+    }
+    Ok(app.to_path_buf())
+}
+
+/// Espera a que faisp se cierre, cambia la app por la nueva y la abre. Si algo falla, deja la que había.
+/// Argumentos: pid, app instalada, app nueva.
+const MAC_SWAP: &str = r#"
+i=0; while kill -0 "$1" 2>/dev/null && [ $i -lt 100 ]; do sleep 0.2; i=$((i+1)); done
+new="$2.nueva"; old="$2.anterior"
+rm -rf "$new" "$old"
+if ditto "$3" "$new" && codesign --verify --deep "$new" && mv "$2" "$old"; then
+  if mv "$new" "$2"; then rm -rf "$old"; else mv "$old" "$2"; fi
+fi
+rm -rf "$new"
+open "$2"
+"#;
+
+async fn mac_install(st: &AppState, bytes: axum::body::Bytes) -> anyhow::Result<()> {
+    let app = mac_app(&std::env::current_exe()?).map_err(anyhow::Error::msg)?;
+    // ¿Se puede escribir donde está instalada? (en un Mac de empresa puede hacer falta un administrador)
+    let probe = app.with_extension("prueba");
+    std::fs::create_dir(&probe).map_err(|_| anyhow::anyhow!("no tienes permiso para cambiar {}: descárgala de faisp.vercel.app", app.display()))?;
+    let _ = std::fs::remove_dir(&probe);
+    let dir = std::env::temp_dir().join("faisp-update");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir)?;
+    let zip = dir.join("faisp-macos.zip");
+    tokio::fs::write(&zip, &bytes).await?;
+    // ditto conserva permisos, enlaces y firma
+    let ok = tokio::process::Command::new("ditto").arg("-x").arg("-k").arg(&zip).arg(&dir).status().await?.success();
+    let new = dir.join("faisp.app");
+    if !ok || !new.join("Contents/MacOS/faisp").is_file() {
+        anyhow::bail!("el paquete no trae faisp.app");
+    }
+    if !tokio::process::Command::new("codesign").args(["--verify", "--deep"]).arg(&new).status().await?.success() {
+        anyhow::bail!("la firma de la versión nueva no es válida");
+    }
+    let mut c = std::process::Command::new("/bin/sh");
+    c.arg("-c").arg(MAC_SWAP).arg("faisp-actualizar").arg(std::process::id().to_string()).arg(&app).arg(&new);
+    c.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        c.process_group(0); // sigue vivo cuando faisp se cierra
+    }
+    c.spawn()?;
+    st.dirty.store(true, std::sync::atomic::Ordering::Relaxed);
+    st.flush();
+    // Un momento para que la respuesta llegue a la ventana antes de cerrar
+    tokio::spawn(async {
+        tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
+        std::process::exit(0);
+    });
+    Ok(())
+}
+
+/// Descarga la versión nueva, comprueba su huella SHA-256 y la instala. Windows: la descomprime y lanza su
+/// Instalar.cmd (cierra faisp, copia los archivos y la vuelve a abrir). macOS: cambia faisp.app y la reabre.
+/// Los datos del usuario no se tocan.
 async fn update_install(State(st): St, headers: axum::http::HeaderMap) -> ApiResult {
     if headers.get("x-faisp").is_none() {
         return Err((StatusCode::FORBIDDEN, "no".into()));
     }
-    if !cfg!(windows) {
-        return Err(bad("Las actualizaciones automáticas son solo para Windows por ahora"));
-    }
     let v = fetch_latest(&st).await?;
-    let want = v["sha256"].as_str().unwrap_or("").to_lowercase();
+    let Some((file, info)) = update_file(&v) else {
+        return Err(bad("En Linux, descarga la versión nueva desde faisp.vercel.app"));
+    };
+    let want = info["sha256"].as_str().unwrap_or("").to_lowercase();
     let latest = v["version"].as_str().unwrap_or("");
     if ver_tuple(latest) <= ver_tuple(env!("CARGO_PKG_VERSION")) {
         return Err(bad("Ya tienes la última versión"));
     }
-    let bytes = st.http.get(format!("{UPDATE_BASE}/faisp-windows.zip?v={latest}")).timeout(std::time::Duration::from_secs(600)).send().await.map_err(|e| bad(format!("No se pudo descargar: {e}")))?.bytes().await.map_err(|e| bad(format!("Descarga cortada: {e}")))?;
+    let bytes = st.http.get(format!("{}/{file}?v={latest}", update_base())).timeout(std::time::Duration::from_secs(600)).send().await.map_err(|e| bad(format!("No se pudo descargar: {e}")))?.bytes().await.map_err(|e| bad(format!("Descarga cortada: {e}")))?;
     let got: String = {
         use sha2::{Digest, Sha256};
         Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect()
     };
     if want.is_empty() || got != want {
         return Err(bad("La descarga no coincide con la publicada; inténtalo de nuevo más tarde"));
+    }
+    if cfg!(target_os = "macos") {
+        mac_install(&st, bytes).await.map_err(|e| bad(format!("No se pudo actualizar: {e}")))?;
+        return Ok(Json(json!({"ok": true, "version": latest})));
     }
     let dir = std::env::temp_dir().join("faisp-update");
     let dir2 = dir.clone();
@@ -1701,4 +1783,18 @@ async fn keep_awake_set(State(st): St, Json(b): Json<AwakeBody>) -> Json<Value> 
         if let Some(tx) = g.take() { let _ = tx.send(()); }
     }
     Json(json!({"on": g.is_some()}))
+}
+
+#[cfg(test)]
+mod pruebas_actualizar {
+    use super::mac_app;
+    use std::path::Path;
+
+    #[test]
+    fn solo_actualiza_la_app_instalada() {
+        assert_eq!(mac_app(Path::new("/Applications/faisp.app/Contents/MacOS/faisp")).unwrap(), Path::new("/Applications/faisp.app"));
+        assert!(mac_app(Path::new("/Volumes/faisp/faisp.app/Contents/MacOS/faisp")).is_err());
+        assert!(mac_app(Path::new("/private/var/folders/x/AppTranslocation/y/d/faisp.app/Contents/MacOS/faisp")).is_err());
+        assert!(mac_app(Path::new("/usr/local/bin/faisp")).is_err());
+    }
 }

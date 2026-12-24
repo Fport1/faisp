@@ -107,7 +107,7 @@ impl Default for Budget {
             max_files_per_step: 5,
             compress_at: 9000,
             monthly_usd_limit: 0.0,
-            max_tool_rounds: 12,
+            max_tool_rounds: 60,
         }
     }
 }

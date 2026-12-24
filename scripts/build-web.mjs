@@ -35,16 +35,16 @@ if (fs.existsSync(exe)) {
 // macOS y Linux: los compila GitHub Actions (workflow «Compilar macOS y Linux»); se bajan a dist-ci/ con
 //   gh run download <id> -D dist-ci
 fs.mkdirSync(path.join(out, 'descargar'), { recursive: true });
-for (const f of ['faisp-macos.zip', 'faisp-linux-x64.tar.gz']) {
+for (const f of ['faisp-macos.dmg', 'faisp-macos.zip', 'faisp-linux-x64.tar.gz']) {
   const hit = ['dist-ci', 'dist-ci/faisp-macos', 'dist-ci/faisp-linux'].map(d => path.join(root, d, f)).find(p => fs.existsSync(p));
   if (hit) { fs.copyFileSync(hit, path.join(out, 'descargar', f)); console.log('Descarga:', f); } else console.warn('Sin ' + f + ' (descárgalo de GitHub Actions a dist-ci/)');
 }
 // Si falta un paquete, su botón de la web sale como «próximamente»
 {
   const ip = path.join(out, 'index.html'); let h = fs.readFileSync(ip, 'utf8');
-  for (const f of ['faisp-macos.zip', 'faisp-linux-x64.tar.gz', 'faisp-windows.zip'])
+  for (const f of ['faisp-macos.dmg', 'faisp-linux-x64.tar.gz', 'faisp-windows.zip'])
     if (!fs.existsSync(path.join(out, 'descargar', f))) h = h.replace(new RegExp('<a class="btn accent" href="/descargar/' + f.replace(/./g, '\.') + '" download>[^<]*</a>'), '<a class="btn" aria-disabled="true">Próximamente</a>');
-  if (!fs.existsSync(path.join(out, 'descargar', 'faisp-macos.zip'))) h = h.replace('macOS (Intel y Apple Silicon)', 'macOS (próximamente)');
+  if (!fs.existsSync(path.join(out, 'descargar', 'faisp-macos.dmg'))) h = h.replace('macOS (Intel y Apple Silicon)', 'macOS (próximamente)');
   fs.writeFileSync(ip, h);
 }
 // version.json: la app lo consulta para avisar de actualizaciones (y comprobar la huella del paquete)
@@ -52,7 +52,7 @@ for (const f of ['faisp-macos.zip', 'faisp-linux-x64.tar.gz']) {
   const version = /^version\s*=\s*"([^"]+)"/m.exec(fs.readFileSync(path.join(root, 'Cargo.toml'), 'utf8'))[1];
   let notes = ''; try { notes = execFileSync('git', ['log', '-1', '--grep=^faisp [0-9]', '--format=%s'], { cwd: root }).toString().trim(); } catch {}
   const info = f => { const p = path.join(out, 'descargar', f); if (!fs.existsSync(p)) return null; const b = fs.readFileSync(p); return { url: 'https://faisp.vercel.app/descargar/' + f, size: b.length, sha256: createHash('sha256').update(b).digest('hex') }; };
-  const files = { windows: info('faisp-windows.zip'), macos: info('faisp-macos.zip'), linux: info('faisp-linux-x64.tar.gz') };
+  const files = { windows: info('faisp-windows.zip'), macos: info('faisp-macos.dmg'), macosUpdate: info('faisp-macos.zip'), linux: info('faisp-linux-x64.tar.gz') };
   const w = files.windows || {};
   fs.writeFileSync(path.join(out, 'descargar', 'version.json'), JSON.stringify({ version, channel: 'alfa', date: new Date().toISOString().slice(0, 10), notes, size: w.size, sha256: w.sha256, url: w.url, files }, null, 2));
 }

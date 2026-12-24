@@ -85,15 +85,16 @@ Las acciones que cambian algo siguen el modo de permisos.
   `web/descargar/faisp-windows.zip` con `Instalar.cmd`.
 - **macOS** (binario universal Intel + Apple Silicon) y **Linux x64**: los compila GitHub Actions
   (`.github/workflows/build.yml`, a mano o con una etiqueta `v*`). Se bajan con
-  `gh run download <id> -D dist-ci` y `build-web.mjs` los publica. En macOS firma y notariza si el repositorio tiene
+  `gh run download <id> -D dist-ci` y `build-web.mjs` los publica. macOS sale en `.dmg` para instalar y `.zip` para
+  la actualización desde la app; `scripts/test-macos.sh` prueba las dos cosas allí mismo. En macOS firma y notariza si el repositorio tiene
   los secrets `MAC_CSC_LINK`, `MAC_CSC_KEY_PASSWORD`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER` y `APPLE_API_KEY_CONTENT`;
   si no, firma ad-hoc.
 - **Teléfono** (`/m`): interfaz propia para iPhone/Android. Se activa en Ajustes → General → Móvil: abre un segundo
   servidor en la red local (puerto 4320) protegido con una clave secreta que se empareja con un QR. El PC hace el
   trabajo; desde el teléfono no se pueden ver claves ni usar la terminal. En Safari: Compartir → Añadir a pantalla de
   inicio.
-- **Actualizaciones**: la app consulta `https://faisp.vercel.app/descargar/version.json`; en Windows se instala sola
-  (comprobando la huella SHA-256), en macOS y Linux lleva a la página de descarga.
+- **Actualizaciones**: la app consulta `https://faisp.vercel.app/descargar/version.json`; en Windows y macOS se instala sola
+  con el botón «Actualizar» (comprobando la huella SHA-256); en Linux lleva a la página de descarga.
 
 ## Estudio 3D, bocetos y paneles
 
